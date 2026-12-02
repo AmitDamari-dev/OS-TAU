@@ -112,7 +112,33 @@ fi
 if (cd "$T4C" && "$HW2_BIN" "$TEST_TXT" 5000 1 0 2>/dev/null); then
     fail "expected non-zero exit on num_threads > 4096"
 fi
+if (cd "$T4C" && "$HW2_BIN" "$TEST_TXT" 4294967297 1 0 2>/dev/null); then
+    fail "expected non-zero exit on 64-bit wraparound num_threads"
+fi
+
+T4D="$TMP_ROOT/t4d"
+mkdir -p "$T4D"
+printf "worker repeat 10; decrement 0\ndispatcher_wait\nworker increment 0\n" > "$T4D/neg.txt"
+(cd "$T4D" && "$HW2_BIN" "$T4D/neg.txt" 2 1 0)
+[ "$(tr -d '\r\n' < "$T4D/count00.txt")" = "-9" ] || fail "negative truncation expected -9, got $(cat "$T4D/count00.txt")"
+
+T4E="$TMP_ROOT/t4e"
+mkdir -p "$T4E"
+echo "worker increment 0" > "$T4E/zero_t.txt"
+(cd "$T4E" && timeout 3 "$HW2_BIN" "$T4E/zero_t.txt" 0 1 0 2>/dev/null) || fail "0-thread worker job deadlocked or failed"
+[ "$(tr -d '\r\n' < "$T4E/count00.txt")" = "0" ] || fail "0-thread count00.txt expected 0"
 echo "PASS: Test 4"
+
+echo ""
+echo "=== Test 5: FD exhaustion regression (ulimit -n 1024, 1500 threads, log_enabled=1) ==="
+T5_FD="$TMP_ROOT/t5_fd"
+mkdir -p "$T5_FD"
+printf "dispatcher_msleep 150\nworker increment 0\n" > "$T5_FD/fd.txt"
+(cd "$T5_FD" && ulimit -n 1024 && "$HW2_BIN" "$T5_FD/fd.txt" 1500 1 1)
+[ "$(tr -d '\r\n' < "$T5_FD/count00.txt")" = "1" ] || fail "fd test count00.txt expected 1, got $(cat "$T5_FD/count00.txt")"
+LOG_CNT="$(ls "$T5_FD"/thread*.txt | wc -l)"
+[ "$LOG_CNT" -eq 1500 ] || fail "expected 1500 thread log files, got $LOG_CNT"
+echo "PASS: Test 5"
 
 echo ""
 echo "=== Test 5: Valgrind memory/leak check ==="
