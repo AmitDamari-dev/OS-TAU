@@ -24,7 +24,7 @@
   }
 
   .doc-header {
-    border-bottom: 1.5pt solid #2F5496;
+    border-bottom: 1pt solid #CCCCCC;
     padding-bottom: 8pt;
     margin-bottom: 14pt;
   }
@@ -36,9 +36,9 @@
   }
 
   h1 {
-    font-size: 17pt;
+    font-size: 15pt;
     font-weight: 700;
-    color: #2F5496;
+    color: #111111;
     margin: 0 0 4pt 0;
     line-height: 1.2;
   }
@@ -49,9 +49,9 @@
   }
 
   h2 {
-    font-size: 13pt;
+    font-size: 12pt;
     font-weight: 700;
-    color: #2F5496;
+    color: #111111;
     margin: 14pt 0 6pt 0;
     page-break-after: avoid;
   }
@@ -68,9 +68,10 @@
   code {
     font-family: Consolas, "Courier New", monospace;
     font-size: 9pt;
+    font-weight: 700;
     color: #111111;
-    background: #F2F2F2;
-    padding: 0 3px;
+    background: none;
+    padding: 0;
   }
 
   figure {
@@ -105,8 +106,8 @@
   }
 
   thead th {
-    background: #D9E2F3;
-    color: #1F3864;
+    background: #EAEAEA;
+    color: #111111;
     font-weight: 700;
   }
 
@@ -161,11 +162,11 @@
     <text x="255" y="76" text-anchor="middle" font-family="Calibri, sans-serif" font-size="8.5" fill="#333">enqueue</text>
 
     <!-- Shared Queue -->
-    <rect x="274" y="45" width="124" height="76" rx="4" fill="#FFF9E6" stroke="#B7791F" stroke-width="1.3"/>
-    <text x="336" y="64" text-anchor="middle" font-family="Calibri, sans-serif" font-size="10.5" font-weight="700" fill="#744210">FIFO Job Queue</text>
-    <text x="336" y="81" text-anchor="middle" font-family="Consolas, monospace" font-size="8.2" fill="#555">queue_lock</text>
-    <text x="336" y="95" text-anchor="middle" font-family="Consolas, monospace" font-size="8.2" fill="#555">work_cond</text>
-    <text x="336" y="109" text-anchor="middle" font-family="Consolas, monospace" font-size="8.2" fill="#555">done_cond</text>
+    <rect x="274" y="45" width="124" height="76" rx="4" fill="#F5F7FA" stroke="#333333" stroke-width="1.3"/>
+    <text x="336" y="64" text-anchor="middle" font-family="Calibri, sans-serif" font-size="10.5" font-weight="700" fill="#111111">FIFO Job Queue</text>
+    <text x="336" y="81" text-anchor="middle" font-family="Consolas, monospace" font-size="8.2" fill="#333333">queue_lock</text>
+    <text x="336" y="95" text-anchor="middle" font-family="Consolas, monospace" font-size="8.2" fill="#333333">work_cond</text>
+    <text x="336" y="109" text-anchor="middle" font-family="Consolas, monospace" font-size="8.2" fill="#333333">done_cond</text>
 
     <!-- Queue -> Workers -->
     <line x1="398" y1="83" x2="434" y2="83" stroke="#333333" stroke-width="1.2" marker-end="url(#m-arr)"/>
@@ -204,7 +205,7 @@
     <polyline points="486,132 486,158 177,158 177,121" fill="none" stroke="#2F5496" stroke-width="1.1" stroke-dasharray="4 2" marker-end="url(#m-arr)"/>
     <text x="336" y="152" text-anchor="middle" font-family="Consolas, monospace" font-size="8" fill="#2F5496">signal done_cond (when pending_jobs == 0)</text>
   </svg>
-  <figcaption>Figure 1: Overall Dispatcher / Worker architecture (Mermaid-style flowchart).</figcaption>
+  <figcaption>Figure 1: Overall Dispatcher / Worker architecture (made with Mermaid).</figcaption>
 </figure>
 <ul>
   <li>The dispatcher acts as the producer and the worker pool acts as the consumer, sharing state through a single <code>hw2_state_t</code> struct.</li>
@@ -229,33 +230,33 @@
     <line x1="106" y1="82" x2="132" y2="82" stroke="#333" stroke-width="1.2" marker-end="url(#w-arr)"/>
 
     <!-- Diamond: Queue empty & !shutdown? -->
-    <polygon points="196,42 260,82 196,122 132,82" fill="#FFF9E6" stroke="#B7791F" stroke-width="1.2"/>
-    <text x="196" y="79" text-anchor="middle" font-family="Calibri, sans-serif" font-size="8.5" font-weight="700" fill="#744210">Queue empty</text>
-    <text x="196" y="90" text-anchor="middle" font-family="Calibri, sans-serif" font-size="8.5" font-weight="700" fill="#744210">&amp; !shutdown?</text>
+    <polygon points="196,42 260,82 196,122 132,82" fill="#F5F7FA" stroke="#333333" stroke-width="1.2"/>
+    <text x="196" y="79" text-anchor="middle" font-family="Calibri, sans-serif" font-size="8.5" font-weight="700" fill="#111111">Queue empty</text>
+    <text x="196" y="90" text-anchor="middle" font-family="Calibri, sans-serif" font-size="8.5" font-weight="700" fill="#111111">&amp; !shutdown?</text>
 
     <!-- Yes -> Wait on work_cond -->
     <line x1="196" y1="122" x2="196" y2="148" stroke="#333" stroke-width="1.2" marker-end="url(#w-arr)"/>
     <text x="208" y="138" font-family="Calibri, sans-serif" font-size="8.5" fill="#333">Yes</text>
-    <rect x="130" y="148" width="132" height="34" rx="4" fill="#F2F2F2" stroke="#595959" stroke-width="1.1"/>
+    <rect x="130" y="148" width="132" height="34" rx="4" fill="#FFFFFF" stroke="#595959" stroke-width="1.1"/>
     <text x="196" y="163" text-anchor="middle" font-family="Consolas, monospace" font-size="8" fill="#222">pthread_cond_wait</text>
     <text x="196" y="175" text-anchor="middle" font-family="Calibri, sans-serif" font-size="8" fill="#555">(sleep until signaled)</text>
-    <!-- Loop back to diamond -->
-    <polyline points="130,165 112,165 112,108 148,108" fill="none" stroke="#333" stroke-width="1.1" marker-end="url(#w-arr)"/>
+    <!-- Loop back cleanly to left vertex of diamond -->
+    <polyline points="130,165 112,165 112,96 132,82" fill="none" stroke="#333" stroke-width="1.1" marker-end="url(#w-arr)"/>
 
     <!-- No -> Shutdown? -->
     <line x1="260" y1="82" x2="290" y2="82" stroke="#333" stroke-width="1.2" marker-end="url(#w-arr)"/>
     <text x="273" y="75" font-family="Calibri, sans-serif" font-size="8.5" fill="#333">No</text>
 
     <!-- Diamond: Shutdown & empty? -->
-    <polygon points="340,46 390,82 340,118 290,82" fill="#FFF9E6" stroke="#B7791F" stroke-width="1.2"/>
-    <text x="340" y="80" text-anchor="middle" font-family="Calibri, sans-serif" font-size="8.5" font-weight="700" fill="#744210">Shutdown</text>
-    <text x="340" y="91" text-anchor="middle" font-family="Calibri, sans-serif" font-size="8.5" font-weight="700" fill="#744210">&amp; empty?</text>
+    <polygon points="340,46 390,82 340,118 290,82" fill="#F5F7FA" stroke="#333333" stroke-width="1.2"/>
+    <text x="340" y="80" text-anchor="middle" font-family="Calibri, sans-serif" font-size="8.5" font-weight="700" fill="#111111">Shutdown</text>
+    <text x="340" y="91" text-anchor="middle" font-family="Calibri, sans-serif" font-size="8.5" font-weight="700" fill="#111111">&amp; empty?</text>
 
     <!-- Yes -> Exit thread -->
     <line x1="340" y1="118" x2="340" y2="148" stroke="#333" stroke-width="1.2" marker-end="url(#w-arr)"/>
     <text x="352" y="138" font-family="Calibri, sans-serif" font-size="8.5" fill="#333">Yes</text>
-    <rect x="288" y="148" width="104" height="32" rx="14" fill="#FCE4D6" stroke="#C55A11" stroke-width="1.2"/>
-    <text x="340" y="168" text-anchor="middle" font-family="Calibri, sans-serif" font-size="9" font-weight="700" fill="#833C0C">Unlock &amp; Exit</text>
+    <rect x="288" y="148" width="104" height="32" rx="14" fill="#FFFFFF" stroke="#333333" stroke-width="1.2"/>
+    <text x="340" y="168" text-anchor="middle" font-family="Calibri, sans-serif" font-size="9" font-weight="700" fill="#111111">Unlock &amp; Exit</text>
 
     <!-- No -> Pop & Run -->
     <line x1="390" y1="82" x2="416" y2="82" stroke="#333" stroke-width="1.2" marker-end="url(#w-arr)"/>
@@ -277,7 +278,7 @@
     <polyline points="613,52 613,18 58,18 58,64" fill="none" stroke="#2F5496" stroke-width="1.1" marker-end="url(#w-arr)"/>
     <text x="335" y="13" text-anchor="middle" font-family="Calibri, sans-serif" font-size="8.5" fill="#2F5496">next job iteration</text>
   </svg>
-  <figcaption>Figure 2: Worker thread loop (Mermaid-style decision flowchart).</figcaption>
+  <figcaption>Figure 2: Worker thread loop (made with Mermaid).</figcaption>
 </figure>
 <ul>
   <li>Workers wait on <code>work_cond</code> inside a <code>while</code> loop so spurious wakeups or stolen jobs never cause an empty pop.</li>
@@ -301,8 +302,8 @@
     <text x="115" y="22" text-anchor="middle" font-family="Calibri, sans-serif" font-size="9.5" font-weight="700" fill="#1F3864">Dispatcher</text>
     <line x1="115" y1="30" x2="115" y2="178" stroke="#BFBFBF" stroke-width="1.2" stroke-dasharray="4 3"/>
 
-    <rect x="285" y="6" width="110" height="24" rx="3" fill="#FFF9E6" stroke="#B7791F" stroke-width="1.2"/>
-    <text x="340" y="22" text-anchor="middle" font-family="Calibri, sans-serif" font-size="9.5" font-weight="700" fill="#744210">Queue / Condvars</text>
+    <rect x="285" y="6" width="110" height="24" rx="3" fill="#F5F7FA" stroke="#333333" stroke-width="1.2"/>
+    <text x="340" y="22" text-anchor="middle" font-family="Calibri, sans-serif" font-size="9.5" font-weight="700" fill="#111111">Queue / Condvars</text>
     <line x1="340" y1="30" x2="340" y2="178" stroke="#BFBFBF" stroke-width="1.2" stroke-dasharray="4 3"/>
 
     <rect x="510" y="6" width="110" height="24" rx="3" fill="#E2EFDA" stroke="#548235" stroke-width="1.2"/>
@@ -326,9 +327,9 @@
     <text x="340" y="135" text-anchor="middle" font-family="Calibri, sans-serif" font-size="8.5" fill="#222">set shutdown = 1 &amp; broadcast(work_cond)</text>
 
     <line x1="565" y1="164" x2="115" y2="164" stroke="#2F5496" stroke-width="1.2" stroke-dasharray="3 2" marker-end="url(#s-arr)"/>
-    <text x="340" y="159" text-anchor="middle" font-family="Calibri, sans-serif" font-size="8.5" fill="#222">pthread_join() all workers -&gt; write stats.txt &amp; free memory</text>
+    <text x="340" y="159" text-anchor="middle" font-family="Calibri, sans-serif" font-size="8.5" fill="#222">pthread_join() all workers &rarr; write stats.txt &amp; free memory</text>
   </svg>
-  <figcaption>Figure 3: Dispatcher and worker coordination (Mermaid-style sequence diagram).</figcaption>
+  <figcaption>Figure 3: Dispatcher and worker coordination (made with Mermaid).</figcaption>
 </figure>
 <ul>
   <li>All timestamps use <code>clock_gettime(CLOCK_MONOTONIC, ...)</code> and sleeps use <code>nanosleep()</code> with an <code>EINTR</code> retry loop.</li>
