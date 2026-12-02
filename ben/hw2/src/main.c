@@ -131,6 +131,7 @@ int main(int argc, char *argv[])
         }
     }
 
+    counters_cleanup();
     fclose(cmdf);
     return 0;
 }

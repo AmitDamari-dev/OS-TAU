@@ -71,5 +71,7 @@ long long elapsed_ms(void);
 
 /* counters.c - counter files on disk */
 int counters_init(int num_counters);
+int counter_add(int idx, long long delta);
+void counters_cleanup(void);
 
 #endif /* HW2_H */
