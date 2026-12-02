@@ -3,7 +3,9 @@
  *
  * Usage: hw2 cmdfile.txt num_threads num_counters log_enabled
  *
- * Stage 2: + reading and parsing the command file (debug print only).
+ * Flow: init -> start workers -> read the command file line by line
+ *       (dispatcher lines run here, worker lines go to the queue)
+ *       -> wait for all jobs -> shut down workers -> cleanup.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -110,26 +112,62 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    /* Stage 2 debug loop: parse every line and print the result */
+    if (workers_start(&cfg) != 0) {
+        queue_shutdown();       /* release whatever workers did start */
+        workers_join();
+        counters_cleanup();
+        fclose(cmdf);
+        return 1;
+    }
+
+    /* ---- Dispatcher loop ---- */
     {
         char line[MAX_LINE_LEN + 2];
-        static parsed_line_t pl;    /* static: ~8KB, keep it off the stack */
         int too_long;
-        int lineno = 0;
 
         while (read_line(cmdf, line, &too_long)) {
-            lineno++;
+            long long read_time = elapsed_ms();   /* turnaround starts here */
+            job_t *job;
+
             strip_newline(line);
-            printf("%3d: %-45s -> ", lineno, line);
             if (too_long) {
-                printf("INVALID (longer than %d chars)\n", MAX_LINE_LEN);
+                fprintf(stderr, "hw2: line longer than %d characters, skipped\n",
+                        MAX_LINE_LEN);
                 continue;
             }
-            parse_line(line, cfg.num_counters, &pl);
-            parsed_line_print(stdout, &pl);
-            fflush(stdout);
+
+            job = malloc(sizeof(*job));
+            if (job == NULL) {
+                fprintf(stderr, "hw2: out of memory\n");
+                break;
+            }
+            parse_line(line, cfg.num_counters, &job->parsed);
+
+            switch (job->parsed.type) {
+            case LINE_WORKER:
+                strcpy(job->line, line);
+                job->read_time_ms = read_time;
+                queue_push(job);            /* a worker now owns (and frees) it */
+                job = NULL;
+                break;
+            case LINE_DISPATCHER_MSLEEP:
+                msleep_ms(job->parsed.msleep_ms);
+                break;
+            case LINE_DISPATCHER_WAIT:
+                queue_wait_all();
+                break;
+            case LINE_EMPTY:
+            case LINE_INVALID:              /* error already printed by parse_line */
+                break;
+            }
+            free(job);                      /* free(NULL) is a no-op */
         }
     }
+
+    /* End of file: wait for the remaining jobs, then stop the workers */
+    queue_wait_all();
+    queue_shutdown();
+    workers_join();
 
     counters_cleanup();
     fclose(cmdf);

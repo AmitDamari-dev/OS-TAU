@@ -3,7 +3,7 @@ CC = gcc
 CFLAGS = -Wall -Wextra -Werror -pedantic -std=c99 -D_POSIX_C_SOURCE=200809L -g -pthread
 LDFLAGS = -pthread
 TARGET = hw2
-OBJS = main.o util.o counters.o parse.o
+OBJS = main.o util.o counters.o parse.o queue.o worker.o
 
 all: $(TARGET)
 

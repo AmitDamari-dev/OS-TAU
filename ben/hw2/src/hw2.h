@@ -65,9 +65,30 @@ void strip_newline(char *line);
 int parse_line(const char *line, int num_counters, parsed_line_t *out);
 void parsed_line_print(FILE *f, const parsed_line_t *pl);
 
-/* util.c - wall-clock time since program start */
+/* ---- Jobs and the shared work queue (queue.c) ---- */
+
+/* One worker line, from the moment the dispatcher reads it until it ends */
+typedef struct job {
+    char line[MAX_LINE_LEN + 1];  /* original text, for the log files */
+    parsed_line_t parsed;
+    long long read_time_ms;       /* when the dispatcher read the line */
+    struct job *next;
+} job_t;
+
+void queue_push(job_t *job);      /* dispatcher: enqueue, pending++    */
+job_t *queue_pop(void);           /* worker: sleep until a job; NULL = shut down */
+void queue_job_done(void);        /* worker: pending--, wake dispatcher at 0 */
+void queue_wait_all(void);        /* dispatcher: sleep until pending == 0 */
+void queue_shutdown(void);        /* dispatcher: release idle workers   */
+
+/* ---- Worker threads (worker.c) ---- */
+int workers_start(const config_t *cfg);
+void workers_join(void);
+
+/* util.c - wall-clock time since program start, sleeping */
 void time_init(void);
 long long elapsed_ms(void);
+void msleep_ms(long long ms);
 
 /* counters.c - counter files on disk */
 int counters_init(int num_counters);
