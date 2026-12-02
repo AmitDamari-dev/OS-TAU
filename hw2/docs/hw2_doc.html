@@ -6,52 +6,90 @@
 <style>
   @page {
     size: A4;
-    margin: 18mm 18mm 18mm 18mm;
+    margin: 14mm 15mm 14mm 15mm;
+  }
+  * {
+    box-sizing: border-box;
   }
   body {
     font-family: "Segoe UI", Arial, sans-serif;
-    font-size: 10.5pt;
-    line-height: 1.48;
+    font-size: 9.8pt;
+    line-height: 1.42;
     color: #1f2328;
-    max-width: 760px;
+    max-width: 780px;
     margin: 0 auto;
   }
   header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
     border-bottom: 2px solid #24292f;
-    padding-bottom: 10px;
-    margin-bottom: 16px;
+    padding-bottom: 8px;
+    margin-bottom: 12px;
   }
   h1 {
-    font-size: 16pt;
-    margin: 0 0 4px 0;
+    font-size: 15pt;
+    margin: 0 0 2px 0;
   }
-  .meta {
-    font-size: 9.5pt;
+  .sub {
+    font-size: 9.2pt;
     color: #57606a;
   }
+  .authors {
+    text-align: right;
+    font-size: 9pt;
+    color: #32383f;
+  }
   h2 {
-    font-size: 12pt;
-    margin: 16px 0 6px 0;
-    border-bottom: 1px solid #d0d7de;
-    padding-bottom: 3px;
+    font-size: 11pt;
+    margin: 13px 0 6px 0;
+    color: #0969da;
+    border-bottom: 1px solid #d8dee4;
+    padding-bottom: 2px;
     page-break-after: avoid;
   }
-  p, li {
-    margin: 4px 0;
+  .diagram-box {
+    background: #f8fafc;
+    border: 1px solid #d8dee4;
+    border-radius: 6px;
+    padding: 8px;
+    margin: 6px 0 10px 0;
+    text-align: center;
+    page-break-inside: avoid;
   }
-  ul {
-    margin: 4px 0 8px 0;
-    padding-left: 20px;
+  .steps {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 6px 0 10px 0;
+    page-break-inside: avoid;
+  }
+  .step {
+    border: 1px solid #d8dee4;
+    border-left: 3px solid #0969da;
+    border-radius: 4px;
+    padding: 6px 8px;
+    background: #ffffff;
+  }
+  .step strong {
+    display: block;
+    font-size: 9.5pt;
+    margin-bottom: 2px;
+  }
+  .step span {
+    font-size: 9pt;
+    color: #32383f;
   }
   table {
     width: 100%;
     border-collapse: collapse;
-    margin: 8px 0 12px 0;
-    font-size: 9.5pt;
+    margin: 5px 0 10px 0;
+    font-size: 9pt;
+    page-break-inside: avoid;
   }
   th, td {
-    border: 1px solid #d0d7de;
-    padding: 5px 8px;
+    border: 1px solid #d8dee4;
+    padding: 4px 7px;
     text-align: left;
     vertical-align: top;
   }
@@ -61,88 +99,186 @@
   }
   code {
     font-family: Consolas, "Courier New", monospace;
-    font-size: 9.2pt;
-    background: #f6f8fa;
+    font-size: 8.6pt;
+    background: #f0f3f6;
     padding: 1px 4px;
     border-radius: 3px;
   }
-  pre {
-    background: #f6f8fa;
-    border: 1px solid #d0d7de;
-    border-radius: 4px;
-    padding: 8px 10px;
-    font-family: Consolas, "Courier New", monospace;
-    font-size: 8.8pt;
-    line-height: 1.38;
-    overflow-x: auto;
-    page-break-inside: avoid;
+  .tests {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 14px;
+    margin: 4px 0;
+    padding-left: 16px;
+    font-size: 9pt;
+  }
+  .tests li {
+    margin: 1px 0;
   }
 </style>
 </head>
 <body>
 
 <header>
-  <h1>Operating Systems (0512.4402) &mdash; Homework 2</h1>
-  <div class="meta">
-    <strong>Topic:</strong> Dispatcher / Worker Model with Linux pthreads<br>
-    <strong>Authors:</strong> Ben Kishner (211696083), Amit Damari (326631249)
+  <div>
+    <h1>Operating Systems (0512.4402) &mdash; Homework 2</h1>
+    <div class="sub">Dispatcher / Worker Thread Pool in C (POSIX pthreads)</div>
+  </div>
+  <div class="authors">
+    <strong>Ben Kishner</strong> (211696083)<br>
+    <strong>Amit Damari</strong> (326631249)
   </div>
 </header>
 
-<h2>1. Overview &amp; Architecture</h2>
-<p>
-  <code>hw2</code> implements a fixed-size thread pool following the Producer&ndash;Consumer model:
-</p>
-<ul>
-  <li><strong>Dispatcher (main thread):</strong> Parses CLI arguments, creates and initializes counter files (<code>count00.txt</code>&hellip;), spawns <code>num_threads</code> persistent worker threads once at startup, and reads <code>cmdfile.txt</code> line by line. Dispatcher commands (<code>dispatcher_msleep</code>, <code>dispatcher_wait</code>) run serially on the main thread, while <code>worker</code> lines are pushed into a shared FIFO work queue.</li>
-  <li><strong>Workers:</strong> All worker threads stay alive for the entire run. When the queue is empty, idle workers sleep on a condition variable (no busy-waiting). Each job's basic commands (<code>msleep</code>, <code>increment</code>, <code>decrement</code>, <code>repeat</code>) execute serially on the worker that popped it, while different jobs run concurrently across threads.</li>
-</ul>
+<h2>1. Big Picture</h2>
+<div class="diagram-box">
+  <svg viewBox="0 0 740 175" width="100%" xmlns="http://www.w3.org/2000/svg" style="max-height: 165px;">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+      </marker>
+    </defs>
 
-<h2>2. Project Structure</h2>
+    <!-- cmdfile.txt -->
+    <rect x="8" y="56" width="94" height="44" rx="6" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+    <text x="55" y="75" text-anchor="middle" font-size="11" font-weight="600" fill="#1e3a8a">cmdfile.txt</text>
+    <text x="55" y="90" text-anchor="middle" font-size="9" fill="#475569">Input lines</text>
+
+    <!-- Arrow to Dispatcher -->
+    <line x1="102" y1="78" x2="132" y2="78" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <!-- Dispatcher -->
+    <rect x="134" y="42" width="136" height="72" rx="6" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.5"/>
+    <text x="202" y="64" text-anchor="middle" font-size="11.5" font-weight="700" fill="#312e81">Dispatcher</text>
+    <text x="202" y="79" text-anchor="middle" font-size="9" fill="#475569">(main thread)</text>
+    <text x="202" y="96" text-anchor="middle" font-size="8.5" fill="#4338ca">dispatcher_msleep / wait</text>
+    <text x="202" y="107" text-anchor="middle" font-size="8.5" fill="#4338ca">log: dispatcher.txt</text>
+
+    <!-- Arrow Dispatcher -> Queue -->
+    <line x1="270" y1="68" x2="310" y2="68" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+    <text x="290" y="61" text-anchor="middle" font-size="8.5" fill="#475569">push</text>
+
+    <!-- FIFO Queue -->
+    <rect x="312" y="42" width="124" height="72" rx="6" fill="#fffbeb" stroke="#d97706" stroke-width="1.5"/>
+    <text x="374" y="63" text-anchor="middle" font-size="11" font-weight="700" fill="#92400e">FIFO Job Queue</text>
+    <text x="374" y="79" text-anchor="middle" font-size="8.8" fill="#78350f">queue_lock</text>
+    <text x="374" y="93" text-anchor="middle" font-size="8.8" fill="#78350f">work_cond (wake workers)</text>
+    <text x="374" y="106" text-anchor="middle" font-size="8.8" fill="#78350f">done_cond (wake wait)</text>
+
+    <!-- Arrow Queue -> Workers -->
+    <line x1="436" y1="78" x2="472" y2="78" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+    <text x="454" y="71" text-anchor="middle" font-size="8.5" fill="#475569">pop</text>
+
+    <!-- Worker Pool -->
+    <rect x="474" y="26" width="118" height="104" rx="6" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+    <text x="533" y="45" text-anchor="middle" font-size="11" font-weight="700" fill="#065f46">Worker Pool</text>
+    <rect x="486" y="53" width="94" height="20" rx="3" fill="#ffffff" stroke="#10b981"/>
+    <text x="533" y="67" text-anchor="middle" font-size="9" fill="#065f46">Worker 0</text>
+    <rect x="486" y="78" width="94" height="20" rx="3" fill="#ffffff" stroke="#10b981"/>
+    <text x="533" y="92" text-anchor="middle" font-size="9" fill="#065f46">Worker 1 ... N-1</text>
+    <text x="533" y="118" text-anchor="middle" font-size="8.5" fill="#047857">sleep when idle</text>
+
+    <!-- Arrows Workers -> Outputs -->
+    <line x1="592" y1="45" x2="624" y2="35" stroke="#475569" stroke-width="1.4" marker-end="url(#arr)"/>
+    <line x1="592" y1="78" x2="624" y2="78" stroke="#475569" stroke-width="1.4" marker-end="url(#arr)"/>
+    <line x1="592" y1="110" x2="624" y2="122" stroke="#475569" stroke-width="1.4" marker-end="url(#arr)"/>
+
+    <!-- Outputs -->
+    <rect x="626" y="16" width="106" height="34" rx="5" fill="#f8fafc" stroke="#64748b"/>
+    <text x="679" y="31" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1e293b">countXX.txt</text>
+    <text x="679" y="43" text-anchor="middle" font-size="8" fill="#475569">counter_locks[i]</text>
+
+    <rect x="626" y="61" width="106" height="34" rx="5" fill="#f8fafc" stroke="#64748b"/>
+    <text x="679" y="76" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1e293b">threadXX.txt</text>
+    <text x="679" y="88" text-anchor="middle" font-size="8" fill="#475569">log_lock (append)</text>
+
+    <rect x="626" y="106" width="106" height="34" rx="5" fill="#f8fafc" stroke="#64748b"/>
+    <text x="679" y="121" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1e293b">stats.txt</text>
+    <text x="679" y="133" text-anchor="middle" font-size="8" fill="#475569">stats.lock</text>
+
+    <!-- Footer note inside SVG -->
+    <text x="370" y="160" text-anchor="middle" font-size="9" fill="#475569">
+      Threads are created once at startup, sleep on work_cond when idle (zero busy-waiting), and join cleanly at EOF.
+    </text>
+  </svg>
+</div>
+
+<h2>2. How It Works (4 Steps)</h2>
+<div class="steps">
+  <div class="step">
+    <strong>1. Startup</strong>
+    <span>Validates CLI args, creates <code>count00..XX.txt</code> initialized to <code>0</code>, pre-creates <code>threadXX.txt</code> (if logging), and spawns <code>num_threads</code> workers once.</span>
+  </div>
+  <div class="step">
+    <strong>2. Dispatching</strong>
+    <span>Reads <code>cmdfile.txt</code> line by line. Runs <code>dispatcher_msleep</code> / <code>dispatcher_wait</code> on main; pushes <code>worker</code> lines to the queue and signals <code>work_cond</code>.</span>
+  </div>
+  <div class="step">
+    <strong>3. Worker Execution</strong>
+    <span>Idle workers sleep in a <code>while</code> loop on <code>work_cond</code>. Each popped job splits on <code>;</code> with <code>strtok_r</code>, handles <code>repeat</code>, updates counters on disk, and records turnaround time.</span>
+  </div>
+  <div class="step">
+    <strong>4. Clean Shutdown</strong>
+    <span>At EOF, main waits until <code>pending_jobs == 0</code>, sets <code>shutdown = 1</code>, broadcasts <code>work_cond</code>, joins all threads, writes <code>stats.txt</code>, and frees everything.</span>
+  </div>
+</div>
+
+<h2>3. Synchronization Cheat Sheet</h2>
 <table>
   <thead>
-    <tr><th>File</th><th>Responsibility</th></tr>
+    <tr><th style="width: 28%;">Primitive</th><th style="width: 32%;">What It Protects</th><th>Why It's Needed</th></tr>
   </thead>
   <tbody>
-    <tr><td><code>Makefile</code></td><td>Builds <code>hw2</code> with <code>gcc -Wall -Wextra -Werror -pedantic -std=c99 -D_POSIX_C_SOURCE=200809L -pthread -g</code> and provides <code>clean</code>.</td></tr>
-    <tr><td><code>hw2.h</code></td><td>Shared constants (<code>MAX_THREADS 4096</code>, <code>MAX_COUNTERS 100</code>, <code>MAX_LINE_LEN 1024</code>), queue/stats/state structs, and prototypes.</td></tr>
-    <tr><td><code>queue.c</code></td><td>Linked-list FIFO queue (<code>queue_init</code>, <code>queue_is_empty</code>, <code>queue_push</code>, <code>queue_pop</code>, <code>queue_destroy</code>). Callers hold <code>queue_lock</code>.</td></tr>
-    <tr><td><code>counters.c</code></td><td>Initializes <code>countXX.txt</code> files to <code>0</code> and performs disk-backed read/update/write under per-counter mutexes.</td></tr>
-    <tr><td><code>worker.c</code></td><td>Worker thread loop, thread-safe job parsing (<code>strtok_r</code>), <code>repeat</code> execution, per-thread logging, and turnaround stats recording.</td></tr>
-    <tr><td><code>hw2.c</code></td><td>CLI validation, initialization, dispatcher loop, <code>CLOCK_MONOTONIC</code> / <code>nanosleep</code> helpers, clean shutdown, and <code>stats.txt</code> output.</td></tr>
-    <tr><td><code>test.txt</code></td><td>Sample command file covering parallel jobs, <code>repeat</code>, <code>dispatcher_msleep</code>, <code>dispatcher_wait</code>, and counter truncation.</td></tr>
+    <tr>
+      <td><code>queue_lock</code> + <code>work_cond</code></td>
+      <td>Shared job queue &amp; <code>shutdown</code></td>
+      <td>Puts idle workers to sleep without burning CPU; <code>while</code> loop guards against spurious wakeups.</td>
+    </tr>
+    <tr>
+      <td><code>queue_lock</code> + <code>done_cond</code></td>
+      <td><code>pending_jobs</code> counter</td>
+      <td>Lets <code>dispatcher_wait</code> and EOF sleep until all queued jobs finish.</td>
+    </tr>
+    <tr>
+      <td><code>counter_locks[i]</code></td>
+      <td>Each <code>countXX.txt</code> file</td>
+      <td>Prevents lost updates on the same counter while allowing different counters to run in parallel.</td>
+    </tr>
+    <tr>
+      <td><code>stats.lock</code></td>
+      <td>Sum, min, max, job count</td>
+      <td>Updated right before <code>pending_jobs--</code> so <code>stats.txt</code> always includes every finished job.</td>
+    </tr>
+    <tr>
+      <td><code>log_lock</code></td>
+      <td><code>threadXX.txt</code> append writes</td>
+      <td>Open-append-close keeps open files well below Linux's <code>ulimit -n 1024</code> even with 4096 threads.</td>
+    </tr>
   </tbody>
 </table>
 
-<h2>3. Synchronization &amp; Resource Management</h2>
-<ul>
-  <li><strong>Work Queue (<code>queue_lock</code> + <code>work_cond</code> + <code>done_cond</code>):</strong>
-    Workers sleep in <code>while (queue_is_empty(&amp;state-&gt;queue) &amp;&amp; !state-&gt;shutdown)</code> on <code>work_cond</code> to guard against spurious wakeups. The dispatcher increments <code>pending_jobs</code> and calls <code>pthread_cond_signal(&amp;work_cond)</code> when pushing a job. Workers decrement <code>pending_jobs</code> after finishing a job and signal <code>done_cond</code> when <code>pending_jobs == 0</code>, waking <code>dispatcher_wait</code> or EOF shutdown.</li>
-  <li><strong>Per-Counter Mutexes (<code>counter_locks[MAX_COUNTERS]</code>):</strong>
-    Each counter file <code>countXX.txt</code> has its own mutex. Reading, updating, and reopening with <code>"w"</code> (which truncates shorter numbers such as <code>10 &rarr; 9</code> or <code>-10 &rarr; -9</code>) happens under that counter's lock, preventing lost updates while allowing different counters to be updated in parallel.</li>
-  <li><strong>Statistics Lock (<code>stats.lock</code>):</strong>
-    Protects <code>total_turnaround_ms</code>, <code>min_turnaround_ms</code>, <code>max_turnaround_ms</code>, and <code>completed_jobs</code>. Stats are recorded <em>before</em> decrementing <code>pending_jobs</code> so <code>stats.txt</code> always reflects every completed job.</li>
-  <li><strong>File Descriptor Safety (<code>log_lock</code>):</strong>
-    With up to 4096 threads and <code>log_enabled=1</code>, keeping 4096 <code>FILE *</code> handles open exceeds Linux's default <code>ulimit -n 1024</code> (<code>EMFILE</code>). Instead, <code>main()</code> creates/truncates <code>threadXX.txt</code> serially before spawning threads, and workers append <code>START</code>/<code>END</code> lines by opening, writing, and closing under <code>log_lock</code>.</li>
-</ul>
+<h2>4. Source Files</h2>
+<table>
+  <thead>
+    <tr><th style="width: 20%;">File</th><th>Purpose</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>Makefile</code></td><td>Builds <code>hw2</code> with <code>-Wall -Wextra -Werror -pedantic -std=c99 -pthread -g</code> and cleans with <code>make clean</code>.</td></tr>
+    <tr><td><code>hw2.h</code></td><td>Shared constants (4096 threads, 100 counters, 1024-char lines), structs, and function declarations.</td></tr>
+    <tr><td><code>queue.c</code></td><td>Simple linked-list FIFO queue (<code>push</code>, <code>pop</code>, <code>destroy</code>).</td></tr>
+    <tr><td><code>counters.c</code></td><td>Creates <code>countXX.txt</code> and updates values on disk using <code>"r"</code> then <code>"w"</code> (cleanly truncates e.g. <code>10 &rarr; 9</code>).</td></tr>
+    <tr><td><code>worker.c</code></td><td>Worker sleep/wake loop, <code>strtok_r</code> command parsing, <code>repeat</code>, logging, and stats recording.</td></tr>
+    <tr><td><code>hw2.c</code></td><td>Argument checks, dispatcher loop, <code>CLOCK_MONOTONIC</code> / <code>nanosleep</code> timing, shutdown, and <code>stats.txt</code>.</td></tr>
+    <tr><td><code>test.txt</code></td><td>Test script exercising parallel jobs, <code>repeat</code>, <code>dispatcher_msleep</code>, <code>dispatcher_wait</code>, and truncation.</td></tr>
+  </tbody>
+</table>
 
-<h2>4. Parsing, Timing &amp; Shutdown</h2>
-<ul>
-  <li><strong>Thread-Safe Parsing:</strong> Workers copy <code>job-&gt;line</code> to a local stack buffer (keeping the original line intact for <code>END job</code> logs) and split on <code>';'</code> with <code>strtok_r</code>. When <code>repeat N</code> is encountered, all commands following it on that line are executed <code>N</code> times before breaking out of the loop.</li>
-  <li><strong>Wall-Clock Timing:</strong> <code>elapsed_ms()</code> uses <code>clock_gettime(CLOCK_MONOTONIC, ...)</code> relative to program start, and <code>sleep_ms()</code> uses POSIX <code>nanosleep</code> in an <code>EINTR</code>-safe loop.</li>
-  <li><strong>Clean Shutdown:</strong> At EOF, the dispatcher waits for <code>pending_jobs == 0</code>, sets <code>shutdown = 1</code> under <code>queue_lock</code>, broadcasts <code>work_cond</code> so all sleeping workers exit, joins every thread with <code>pthread_join</code>, writes the 5-line <code>stats.txt</code>, and destroys all mutexes, condition variables, and heap allocations.</li>
-</ul>
-
-<h2>5. Testing &amp; Verification</h2>
-<p>
-  All tests were built and executed on Linux (Ubuntu 22.04 LTS under WSL2) with strict flags (<code>-Wall -Wextra -Werror -pedantic -std=c99</code>):
-</p>
-<ul>
-  <li><strong>Functional &amp; Logging (<code>test.txt</code>, 4 threads, 4 counters):</strong> Verified exact counter outputs (<code>count00=9</code>, <code>count01=5</code>, <code>count02=4</code>, <code>count03=3</code>), 10 <code>dispatcher.txt</code> entries, 7 matching <code>START</code>/<code>END</code> pairs across <code>thread00..03.txt</code>, 5-line <code>stats.txt</code>, and zero trace files when <code>log_enabled=0</code>.</li>
-  <li><strong>Concurrency Stress (16 threads, 1 counter):</strong> 20&times;25 increments and 20&times;25 decrements on <code>count00.txt</code> produced <code>0</code> with zero lost updates.</li>
-  <li><strong>Scale &amp; FD Limits:</strong> Ran 4096 threads and 100 counters with <code>log_enabled=1</code> under <code>ulimit -n 1024</code>; all 4096 log files and counters succeeded.</li>
-  <li><strong>CPU Idle Check:</strong> 100 threads sleeping 500 ms used <code>real 0.51s</code>, <code>user 0.00s</code>, <code>sys 0.01s</code> (no busy-waiting).</li>
-  <li><strong>Sanitizers:</strong> Passed <strong>ThreadSanitizer</strong> (0 data races) and <strong>AddressSanitizer + UBSan</strong> (0 memory leaks or undefined behavior).</li>
+<h2>5. Verification</h2>
+<ul class="tests">
+  <li><strong><code>test.txt</code> (4 threads, 4 counters):</strong> Exact outputs <code>9, 5, 4, 3</code>, 10 dispatcher log lines, 7 matching <code>START</code>/<code>END</code> pairs, 5-line <code>stats.txt</code>.</li>
+  <li><strong>16-thread stress test:</strong> 500 increments + 500 decrements on <code>count00.txt</code> ended at <code>0</code> (zero lost updates).</li>
+  <li><strong>Max scale (4096 threads, 100 counters):</strong> Passed under <code>ulimit -n 1024</code> with <code>log_enabled=1</code> (all 4096 logs created).</li>
+  <li><strong>Zero busy-waiting &amp; sanitizers:</strong> 100 threads sleeping 500 ms used <code>0.00s</code> user CPU; <strong>ThreadSanitizer</strong> and <strong>ASan/UBSan</strong> reported 0 errors.</li>
 </ul>
 
 </body>
