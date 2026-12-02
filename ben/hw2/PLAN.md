@@ -27,7 +27,7 @@ Every stage ends with a check on the VM (Ubuntu, user `osboxes`, repo at `~/OS-T
 
 ## Stage 2 - Line parsing
 
-- [ ] Pure function: line in, struct out - line type (`dispatcher msleep` / `dispatcher wait` / `worker` / empty), array of basic commands, index of `repeat` (or -1).
+- [ ] Pure function: line in, struct out - line type (`dispatcher_msleep` / `dispatcher_wait` / `worker` / empty), array of basic commands, index of `repeat` (or -1).
 - [ ] Handle any number of spaces, `;` as separator, trailing `\n` or `\r\n`, lines up to 1024 chars.
 - [ ] `repeat x`: commands before it run once; the range after it runs x times. At most one `repeat` per line.
 - **Check:** print the parsed struct for every line of a test file, still without threads.
@@ -45,7 +45,7 @@ Every stage ends with a check on the VM (Ubuntu, user `osboxes`, repo at `~/OS-T
 - [ ] Queue: FIFO linked list guarded by `q_mutex`.
 - [ ] Condition variables:
   - `cv_not_empty`: workers wait in `while (queue empty && !shutdown)`.
-  - `cv_all_done`: dispatcher waits during `dispatcher wait` in `while (pending > 0)`.
+  - `cv_all_done`: dispatcher waits during `dispatcher_wait` in `while (pending > 0)`.
 - [ ] `pending` is incremented on enqueue and decremented only when a job **finishes** (not when it is dequeued). When it reaches 0, `broadcast` on `cv_all_done`.
 - [ ] Shutdown: dispatcher waits for `pending == 0`, sets `shutdown`, broadcasts `cv_not_empty`, then `pthread_join` on all threads.
 - [ ] 4096 threads: shrink stack with `pthread_attr_setstacksize` (e.g. 256KB); check `pthread_create` return value.
@@ -64,11 +64,11 @@ Every stage ends with a check on the VM (Ubuntu, user `osboxes`, repo at `~/OS-T
 
 ## Stage 6 - Testing (`hw2/tests/run_tests.sh`)
 
-- [ ] Each test compares final counter-file values to expected values. Cover increment, decrement, repeat, `dispatcher wait` mid-file, and 1 / 4 / 4096 threads.
+- [ ] Each test compares final counter-file values to expected values. Cover increment, decrement, repeat, `dispatcher_wait` mid-file, and 1 / 4 / 4096 threads.
 - [ ] `valgrind --tool=helgrind` and `valgrind --tool=drd` for races.
 - [ ] Separate build with `-fsanitize=thread`.
 - [ ] `valgrind --leak-check=full` for leaks.
-- [ ] Busy-wait check: `dispatcher msleep 5000` with 100 threads; `/usr/bin/time -v` or `top` should show ~0% CPU.
+- [ ] Busy-wait check: `dispatcher_msleep 5000` with 100 threads; `/usr/bin/time -v` or `top` should show ~0% CPU.
 - [ ] Build the archive on the VM only (Windows produces CRLF).
 
 ## Stage 7 - Submission materials
@@ -84,7 +84,7 @@ Every stage ends with a check on the VM (Ubuntu, user `osboxes`, repo at `~/OS-T
 
 | Issue | Proposal |
 | --- | --- |
-| Counter out of range (`x >= num_counters`) or unknown command | Print error to stderr, skip the command, continue |
+| Counter out of range (`x >= num_counters`) or unknown command | Print error to stderr, skip the whole line, continue (decided in stage 2) |
 | Trailing `\n` in the line copied to logs | Strip `\n` (and `\r`), add a single `\n` |
 | Does `dispatcher.txt` log `worker` lines too | Yes ("each time it reads a line") |
 | No jobs at all (count = 0) | min, max, sum = 0; average 0.000000 |
