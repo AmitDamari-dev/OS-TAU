@@ -6,7 +6,7 @@
 <style>
   @page {
     size: A4;
-    margin: 16mm 20mm 16mm 20mm;
+    margin: 18mm 20mm 18mm 20mm;
   }
 
   * {
@@ -19,16 +19,16 @@
     background: #FFFFFF;
     color: #1E293B;
     font-family: Georgia, Cambria, serif;
-    font-size: 9.4pt;
-    line-height: 1.45;
+    font-size: 9.8pt;
+    line-height: 1.48;
   }
 
   header {
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    padding-bottom: 8pt;
-    margin-bottom: 13pt;
+    padding-bottom: 9pt;
+    margin-bottom: 15pt;
     border-bottom: 1.5pt solid #1E293B;
     position: relative;
   }
@@ -73,10 +73,10 @@
 
   h2 {
     font-family: Bahnschrift, "Segoe UI Semibold", sans-serif;
-    font-size: 11pt;
+    font-size: 11.2pt;
     font-weight: 600;
     line-height: 1.2;
-    margin: 11pt 0 4.5pt 0;
+    margin: 14pt 0 6pt 0;
     color: #1E293B;
     page-break-after: avoid;
   }
@@ -86,14 +86,23 @@
     margin-right: 4pt;
   }
 
-  p {
-    margin: 0 0 5.5pt 0;
-    max-width: 68ch;
+  ul {
+    margin: 0 0 8pt 0;
+    padding-left: 14pt;
+    max-width: 66ch;
+  }
+
+  li {
+    margin-bottom: 4.5pt;
+  }
+
+  li::marker {
+    color: #0F4C81;
   }
 
   code {
     font-family: "Cascadia Mono", Consolas, monospace;
-    font-size: 8.2pt;
+    font-size: 8.3pt;
     color: #1E293B;
     background: #F8FAFC;
     padding: 0 3px;
@@ -101,17 +110,17 @@
   }
 
   figure {
-    margin: 9pt 0 10pt 0;
+    margin: 11pt 0 13pt 0;
     padding: 0;
     break-inside: avoid;
     page-break-inside: avoid;
   }
 
   figcaption {
-    margin-top: 4pt;
+    margin-top: 5pt;
     font-family: Georgia, Cambria, serif;
-    font-size: 8.6pt;
-    line-height: 1.36;
+    font-size: 8.8pt;
+    line-height: 1.38;
     color: #475569;
     max-width: 68ch;
   }
@@ -125,9 +134,9 @@
   table {
     width: 100%;
     border-collapse: collapse;
-    margin: 5pt 0 10pt 0;
-    font-size: 8.8pt;
-    line-height: 1.36;
+    margin: 6pt 0 13pt 0;
+    font-size: 9pt;
+    line-height: 1.38;
     border-top: 1.2pt solid #1E293B;
     border-bottom: 1.2pt solid #1E293B;
     break-inside: avoid;
@@ -135,7 +144,7 @@
   }
 
   th, td {
-    padding: 3.5pt 6pt;
+    padding: 4.2pt 7pt;
     text-align: left;
     vertical-align: top;
     border-left: none;
@@ -154,6 +163,11 @@
   tbody tr + tr td {
     border-top: 0.5pt solid #E2E8F0;
   }
+
+  .page-break {
+    page-break-before: always;
+    break-before: page;
+  }
 </style>
 </head>
 <body>
@@ -169,20 +183,13 @@
   </div>
 </header>
 
-<h2><span class="sec-num">1.</span>Overview and Program Structure</h2>
-<p>
-  The program runs one dispatcher thread and a fixed pool of POSIX worker threads.
-  It takes four command-line arguments: <code>./hw2 cmdfile.txt num_threads num_counters log_enabled</code>,
-  where <code>num_threads</code> is in <code>[0, 4096]</code>, <code>num_counters</code> is in <code>[0, 100]</code>,
-  and <code>log_enabled</code> is <code>0</code> or <code>1</code>.
-</p>
-<p>
-  During startup, <code>main()</code> initializes the counter files <code>count00.txt</code> through
-  <code>count(N-1).txt</code> to <code>0</code>, sets up logging if requested, and spawns the worker pool.
-  The dispatcher then reads <code>cmdfile.txt</code> line by line, executes <code>dispatcher_msleep</code>
-  and <code>dispatcher_wait</code> directly, and pushes <code>worker</code> lines into a shared FIFO linked list.
-  Idle workers sleep on a condition variable instead of polling, so waiting threads consume almost no CPU.
-</p>
+<h2><span class="sec-num">1.</span>Overview</h2>
+<ul>
+  <li>Runs via <code>./hw2 cmdfile.txt num_threads num_counters log_enabled</code> (up to 4096 threads, 100 counters).</li>
+  <li>At startup, <code>main()</code> initializes <code>count00.txt</code>..<code>count(N-1).txt</code> to <code>0</code> and spawns the fixed worker pool once.</li>
+  <li>The dispatcher runs <code>dispatcher_msleep</code> and <code>dispatcher_wait</code> on the main thread, and enqueues <code>worker</code> lines onto a shared FIFO list.</li>
+  <li>Idle workers sleep on a condition variable until work arrives, avoiding busy-waiting.</li>
+</ul>
 
 <figure>
   <svg viewBox="0 0 680 205" width="100%" xmlns="http://www.w3.org/2000/svg">
@@ -282,97 +289,72 @@
     <text x="618" y="154" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="7.4" fill="#0F4C81">stats.lock</text>
   </svg>
   <figcaption>
-    <strong>Figure 1.</strong> Architecture of <code>hw2</code>. The dispatcher feeds worker lines into the shared FIFO queue
-    while <code>dispatcher_wait</code> blocks on <code>done_cond</code> until all in-flight jobs finish.
+    <strong>Figure 1.</strong> System dataflow. The dispatcher pushes jobs into the FIFO queue and waits on <code>done_cond</code> when draining pending work.
   </figcaption>
 </figure>
 
-<h2><span class="sec-num">2.</span>Synchronization Choices</h2>
-<p>
-  A single mutex (<code>queue_lock</code>) protects the FIFO queue, <code>pending_jobs</code>, and the <code>shutdown</code> flag.
-  Each worker waits on <code>work_cond</code> inside a <code>while (queue_is_empty(&amp;state-&gt;queue) &amp;&amp; !state-&gt;shutdown)</code> loop.
-  The <code>while</code> loop guards against spurious wakeups and stops a worker from popping an empty queue when another thread claims the job first.
-  On the dispatcher side, <code>wait_for_pending_jobs()</code> sleeps on <code>done_cond</code> while <code>pending_jobs &gt; 0</code>.
-  Because <code>pending_jobs</code> increments on enqueue and decrements only after a worker finishes executing the job, <code>dispatcher_wait</code> holds until all queued and running work completes.
-</p>
-<p>
-  Each counter file has its own mutex in <code>counter_locks[MAX_COUNTERS]</code>.
-  Locking per counter lets workers update different files in parallel instead of serializing all disk I/O behind one global lock.
-  Inside <code>counter_update()</code>, the worker opens the file with <code>"r"</code>, reads the <code>long long</code> value, closes it, and reopens it with <code>"w"</code> to write the updated value.
-  Reopening with <code>"w"</code> truncates the file, so values that shrink in digit count (such as <code>10</code> to <code>9</code>) leave no stale trailing characters.
-</p>
-<p>
-  Turnaround metrics sit in <code>stats_t</code> behind <code>stats.lock</code>.
-  A worker calls <code>record_stats()</code> after finishing its job and before acquiring <code>queue_lock</code> to decrement <code>pending_jobs</code> and signal <code>done_cond</code>.
-  That ordering guarantees <code>stats.txt</code> includes every completed job when <code>dispatcher_wait</code> or EOF cleanup returns, while avoiding nested lock acquisition.
-</p>
-<p>
-  When <code>log_enabled</code> is <code>1</code>, holding one open <code>FILE *</code> per thread would exceed Linux's default <code>ulimit -n 1024</code> limit at 4096 threads.
-  Instead, <code>main()</code> creates and closes every <code>threadXX.txt</code> file serially before spawning workers.
-  To record a <code>START</code> or <code>END</code> line, a worker locks <code>log_lock</code>, opens its file with <code>"a"</code>, appends the line, and closes it immediately, keeping at most one worker log descriptor open at a time.
-</p>
+<h2><span class="sec-num">2.</span>Synchronization</h2>
+<ul>
+  <li>One mutex (<code>queue_lock</code>) guards the FIFO queue, <code>pending_jobs</code>, and <code>shutdown</code>.</li>
+  <li>Workers wait on <code>work_cond</code> inside a <code>while</code> loop to handle spurious wakeups and empty-queue races.</li>
+  <li><code>wait_for_pending_jobs()</code> sleeps on <code>done_cond</code> until <code>pending_jobs</code> drops to zero after all running jobs finish.</li>
+  <li>Each counter file has its own mutex (<code>counter_locks[i]</code>), allowing parallel updates across different counters.</li>
+  <li><code>counter_update()</code> reads with <code>"r"</code> then reopens with <code>"w"</code> so shrinking values (such as <code>10</code> to <code>9</code>) truncate cleanly.</li>
+  <li>Workers record turnaround stats under <code>stats.lock</code> before decrementing <code>pending_jobs</code>, so <code>stats.txt</code> never misses a finished job.</li>
+  <li><code>main()</code> pre-creates <code>threadXX.txt</code> serially and workers append under <code>log_lock</code> (open, write, close) to stay well below <code>ulimit -n 1024</code> at 4096 threads.</li>
+</ul>
+
+<div class="page-break"></div>
 
 <h2><span class="sec-num">3.</span>Parsing, Timing, and Shutdown</h2>
-<p>
-  Before parsing, <code>execute_job()</code> copies <code>job-&gt;line</code> into a local stack buffer (<code>MAX_LINE_LEN + 1</code> bytes).
-  It skips the leading <code>worker</code> token and splits the rest on <code>;</code> with <code>strtok_r()</code>.
-  Copying keeps <code>job-&gt;line</code> intact for the <code>END</code> log line, and <code>strtok_r()</code> avoids the shared static state of <code>strtok()</code>.
-  When the parser reads <code>repeat N</code>, it runs all remaining commands on that line <code>N</code> times and breaks out of the outer loop, matching the single-<code>repeat</code> rule.
-</p>
-<p>
-  All timestamps come from <code>clock_gettime(CLOCK_MONOTONIC, ...)</code> inside <code>elapsed_ms()</code>, so system clock adjustments cannot skew elapsed times or produce negative durations.
-  Both <code>dispatcher_msleep</code> and worker <code>msleep</code> call <code>sleep_ms()</code>, which wraps <code>nanosleep()</code> in a loop that retries on <code>EINTR</code> with the remaining interval.
-</p>
-<p>
-  At EOF, the dispatcher closes <code>cmdfile.txt</code> and calls <code>wait_for_pending_jobs()</code>.
-  Once <code>pending_jobs</code> reaches zero, it locks <code>queue_lock</code>, sets <code>shutdown = 1</code>, and calls <code>pthread_cond_broadcast(&amp;state.work_cond)</code> to wake all idle workers so they exit.
-  The dispatcher then joins every worker with <code>pthread_join()</code>, writes <code>stats.txt</code>, closes <code>dispatcher.txt</code>, and frees all heap memory, mutexes, and condition variables.
-</p>
+<ul>
+  <li><code>execute_job()</code> copies <code>job-&gt;line</code> to a stack buffer (preserving the original line for <code>END</code> logs) and splits on <code>;</code> using thread-safe <code>strtok_r()</code>.</li>
+  <li>When <code>repeat N</code> appears, all remaining commands on that line run <code>N</code> times before exiting the loop.</li>
+  <li><code>elapsed_ms()</code> reads <code>clock_gettime(CLOCK_MONOTONIC, ...)</code> and <code>sleep_ms()</code> wraps <code>nanosleep()</code> in an <code>EINTR</code> retry loop.</li>
+  <li>At EOF, the dispatcher drains <code>pending_jobs</code>, sets <code>shutdown = 1</code>, broadcasts <code>work_cond</code>, joins all threads, writes <code>stats.txt</code>, and frees all resources.</li>
+</ul>
 
 <h2><span class="sec-num">4.</span>Source Files</h2>
 <table>
   <thead>
-    <tr><th style="width: 18%;">File</th><th>Responsibility</th></tr>
+    <tr><th style="width: 18%;">File</th><th>Role</th></tr>
   </thead>
   <tbody>
-    <tr><td><code>Makefile</code></td><td>Compiles <code>hw2</code> with <code>gcc</code> (<code>-std=c99 -Wall -Wextra -Werror -pedantic -pthread -g</code>) and provides <code>clean</code>.</td></tr>
-    <tr><td><code>hw2.h</code></td><td>Defines limits (<code>4096</code>, <code>100</code>, <code>1024</code>), shared structs (<code>job_t</code>, <code>job_queue_t</code>, <code>stats_t</code>, <code>hw2_state_t</code>), and prototypes.</td></tr>
-    <tr><td><code>queue.c</code></td><td>Implements the FIFO job queue (<code>init</code>, <code>is_empty</code>, <code>push</code>, <code>pop</code>, <code>destroy</code>) under caller-held <code>queue_lock</code>.</td></tr>
-    <tr><td><code>counters.c</code></td><td>Initializes <code>count00.txt</code>..<code>count(N-1).txt</code> and performs per-counter locked read-modify-write updates.</td></tr>
-    <tr><td><code>worker.c</code></td><td>Runs the worker loop, parses commands with <code>strtok_r()</code>, executes basic ops and <code>repeat</code>, and records logs and stats.</td></tr>
-    <tr><td><code>hw2.c</code></td><td>Validates CLI arguments, runs the dispatcher loop and shutdown sequence, provides timing helpers, and writes <code>stats.txt</code>.</td></tr>
-    <tr><td><code>test.txt</code></td><td>Exercises <code>msleep</code>, <code>increment</code>, <code>decrement</code>, <code>repeat</code>, <code>dispatcher_msleep</code>, <code>dispatcher_wait</code>, and extra whitespace.</td></tr>
+    <tr><td><code>Makefile</code></td><td>Builds <code>hw2</code> with <code>-std=c99 -Wall -Wextra -Werror -pedantic -pthread -g</code> and provides <code>clean</code>.</td></tr>
+    <tr><td><code>hw2.h</code></td><td>Shared limits (<code>4096</code>, <code>100</code>, <code>1024</code>), structs (<code>job_t</code>, <code>job_queue_t</code>, <code>stats_t</code>, <code>hw2_state_t</code>), and prototypes.</td></tr>
+    <tr><td><code>queue.c</code></td><td>FIFO linked-list queue (<code>init</code>, <code>is_empty</code>, <code>push</code>, <code>pop</code>, <code>destroy</code>).</td></tr>
+    <tr><td><code>counters.c</code></td><td>Initializes <code>countXX.txt</code> files and performs per-counter locked disk updates.</td></tr>
+    <tr><td><code>worker.c</code></td><td>Worker sleep/wake loop, <code>strtok_r()</code> parsing, <code>repeat</code> execution, logging, and stats.</td></tr>
+    <tr><td><code>hw2.c</code></td><td>CLI checks, dispatcher loop, timing helpers, shutdown, and <code>stats.txt</code> output.</td></tr>
+    <tr><td><code>test.txt</code></td><td>Test input covering parallel jobs, <code>repeat</code>, <code>dispatcher_msleep</code>, <code>dispatcher_wait</code>, and truncation.</td></tr>
   </tbody>
 </table>
 
-<h2><span class="sec-num">5.</span>Verification Summary</h2>
-<p>
-  The binary builds cleanly under <code>-Wall -Wextra -Werror -pedantic</code> and passed five checks on Ubuntu 22.04 LTS (WSL2) covering correctness, contention, descriptor limits, idle CPU use, and sanitizers.
-</p>
+<h2><span class="sec-num">5.</span>Verification (Ubuntu 22.04 LTS)</h2>
 <table>
   <thead>
-    <tr><th style="width: 24%;">Test</th><th style="width: 34%;">Configuration</th><th>Observed Result</th></tr>
+    <tr><th style="width: 24%;">Check</th><th style="width: 34%;">Setup</th><th>Result</th></tr>
   </thead>
   <tbody>
     <tr>
       <td>Provided <code>test.txt</code></td>
       <td>4 threads, 4 counters, <code>log_enabled=1</code></td>
-      <td>Final counts <code>9, 5, 4, 3</code> (exact match); logs and 5-line <code>stats.txt</code> verified.</td>
+      <td>Counts <code>9, 5, 4, 3</code>; 10 dispatcher logs, 7 <code>START</code>/<code>END</code> pairs, 5-line <code>stats.txt</code>.</td>
     </tr>
     <tr>
       <td>Contention stress</td>
       <td>16 threads, 1000 paired <code>+1</code>/<code>-1</code> ops on counter 0</td>
-      <td>Final count <code>0</code> (no lost updates).</td>
+      <td>Final count <code>0</code> (zero lost updates).</td>
     </tr>
     <tr>
       <td>Scale and FD cap</td>
       <td>4096 threads, 100 counters, <code>log_enabled=1</code>, <code>ulimit -n 1024</code></td>
-      <td>Completed cleanly; all 4096 <code>threadXX.txt</code> logs created.</td>
+      <td>Finished cleanly; all 4096 <code>threadXX.txt</code> logs created.</td>
     </tr>
     <tr>
-      <td>No busy-waiting</td>
+      <td>Idle CPU check</td>
       <td>100 threads, 500 ms sleep workload</td>
-      <td><code>real 0.51s</code>, <code>user 0.00s</code>, <code>sys 0.01s</code>.</td>
+      <td><code>real 0.51s</code>, <code>user 0.00s</code>, <code>sys 0.01s</code> (no busy-waiting).</td>
     </tr>
     <tr>
       <td>Sanitizers</td>
