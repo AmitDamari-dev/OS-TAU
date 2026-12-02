@@ -1,9 +1,9 @@
 /*
- * util.c - Time helpers.
+ * util.c - time measurement and sleeping.
  *
- * All times in HW2 are wall times measured from the start of the program.
- * CLOCK_MONOTONIC is used (not CLOCK_REALTIME) so that a change of the
- * system clock during the run cannot make time go backwards.
+ * All the times in the logs and in stats.txt are in milliseconds since hw2
+ * started. We use CLOCK_MONOTONIC and not the wall clock, so a clock change
+ * on the machine (e.g. NTP) can't make time jump or go backwards.
  */
 #include <time.h>
 #include <errno.h>
@@ -11,13 +11,12 @@
 
 static struct timespec g_start;
 
-/* Record the program start time. Call once, first thing in main(). */
+/* Called first thing in main(), this is "time 0" */
 void time_init(void)
 {
     clock_gettime(CLOCK_MONOTONIC, &g_start);
 }
 
-/* Milliseconds elapsed since time_init(). */
 long long elapsed_ms(void)
 {
     struct timespec now;
@@ -28,9 +27,10 @@ long long elapsed_ms(void)
 }
 
 /*
- * Sleep for ms milliseconds. The thread is blocked by the kernel (no CPU
- * use). nanosleep() can return early with EINTR if a signal arrives; it then
- * stores the remaining time in rem, so we simply sleep again for the rest.
+ * Used by both "msleep" and "dispatcher_msleep". nanosleep() blocks the
+ * thread in the kernel, so sleeping costs no CPU. If a signal interrupts
+ * it, it returns EINTR with the time left in rem, and we sleep again.
+ * (usleep() is not available with -D_POSIX_C_SOURCE=200809L.)
  */
 void msleep_ms(long long ms)
 {

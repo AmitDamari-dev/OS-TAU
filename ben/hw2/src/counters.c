@@ -1,14 +1,13 @@
 /*
- * counters.c - Counter files (countxx.txt) on disk.
+ * counters.c - the counter files count00.txt .. count99.txt.
  *
- * Every increment/decrement is a read-modify-write of a disk file:
- *     read value -> compute value+delta -> write value back
- * If two threads do this at the same time on the same file, both can read
- * the same old value and one update is lost. Each counter therefore has its
- * own mutex that makes the whole read-modify-write atomic.
- *
- * One mutex per counter (not one global lock) lets jobs that touch
- * different counters run in parallel.
+ * The assignment requires every increment/decrement to update the file on
+ * disk directly (no keeping the value in memory). An update is
+ * read -> add -> write back, so two threads updating the same counter at
+ * the same time could both read 5 and both write 6, losing one update.
+ * To prevent that, each counter has its own mutex around the whole update.
+ * A separate mutex per counter means jobs on different counters don't
+ * block each other.
  */
 #include <stdio.h>
 #include <errno.h>
@@ -25,11 +24,7 @@ static void counter_name(int idx, char *name, size_t size)
     snprintf(name, size, "count%02d.txt", idx);
 }
 
-/*
- * Create count00.txt .. count<N-1>.txt, each holding the single line "0",
- * and initialize one mutex per counter.
- * Returns 0 on success, -1 on failure (an error message is printed).
- */
+/* Create the counter files with the value 0 and init their mutexes */
 int counters_init(int num_counters)
 {
     char name[32];
@@ -53,10 +48,7 @@ int counters_init(int num_counters)
     return 0;
 }
 
-/*
- * Add delta (+1 or -1) to counter idx, directly in its file.
- * Thread-safe. Returns 0 on success, -1 on I/O error.
- */
+/* increment (delta = +1) or decrement (delta = -1) a counter in its file */
 int counter_add(int idx, long long delta)
 {
     char name[32];
@@ -66,7 +58,7 @@ int counter_add(int idx, long long delta)
 
     counter_name(idx, name, sizeof(name));
 
-    pthread_mutex_lock(&g_counter_lock[idx]);       /* ---- critical section ---- */
+    pthread_mutex_lock(&g_counter_lock[idx]);
 
     f = fopen(name, "r+");
     if (f == NULL) {
@@ -83,8 +75,8 @@ int counter_add(int idx, long long delta)
     rewind(f);
     fprintf(f, "%lld\n", value);
     /*
-     * The new text can be shorter than the old one (10 -> 9, -10 -> -9).
-     * Cut the file at the current position so no old characters remain.
+     * Writing "9\n" over "10\n" leaves an extra "\n" at the end, so cut the
+     * file right after what we wrote.
      */
     fflush(f);
     if (ftruncate(fileno(f), ftell(f)) != 0) {
@@ -97,11 +89,12 @@ int counter_add(int idx, long long delta)
     rc = 0;
 
 out:
-    pthread_mutex_unlock(&g_counter_lock[idx]);     /* ---- end critical section ---- */
+    /* single exit point, so the mutex is always released, even on errors */
+    pthread_mutex_unlock(&g_counter_lock[idx]);
     return rc;
 }
 
-/* Destroy the counter mutexes. Call once, after all worker threads exited. */
+/* Called at the end, after all workers have exited */
 void counters_cleanup(void)
 {
     int i;

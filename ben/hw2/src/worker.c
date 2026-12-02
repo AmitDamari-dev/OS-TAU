@@ -1,8 +1,10 @@
 /*
- * worker.c - Worker threads.
+ * worker.c - the worker threads.
  *
- * All num_threads workers are created once, at init, and live until the end
- * of the run. A worker with no job sleeps inside queue_pop().
+ * As the assignment asks, all num_threads workers are created once at the
+ * start and live until the end. Each one loops: take a job from the queue,
+ * run it, take the next. A worker with nothing to do sleeps inside
+ * queue_pop(), it does not spin.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,7 +13,10 @@
 #include <pthread.h>
 #include "hw2.h"
 
-/* Small stacks so that 4096 threads fit easily (default is 8MB each). */
+/*
+ * The default stack is 8MB per thread, which is 32GB of address space for
+ * 4096 threads. The workers need very little stack, so 256KB is enough.
+ */
 #define WORKER_STACK_SIZE (256 * 1024)
 
 static pthread_t *g_threads = NULL;
@@ -19,7 +24,7 @@ static int *g_ids = NULL;
 static int g_num_started = 0;
 static int g_log_enabled = 0;
 
-/* Execute a single basic command. */
+/* Run one basic command */
 static void run_basic(const basic_cmd_t *cmd)
 {
     switch (cmd->type) {
@@ -36,8 +41,8 @@ static void run_basic(const basic_cmd_t *cmd)
 }
 
 /*
- * Execute a whole job: the commands before "repeat" once, then the commands
- * after it repeat_count times (see parsed_line_t in hw2.h).
+ * Run a whole job. Commands before "repeat" run once, the ones after it
+ * run repeat_count times (without repeat: everything once, see hw2.h).
  */
 static void run_job(const parsed_line_t *pl)
 {
@@ -52,10 +57,9 @@ static void run_job(const parsed_line_t *pl)
 }
 
 /*
- * Thread entry point. arg points to this worker's number (0..num_threads-1).
- *
- * The log file threadXX.txt belongs to this thread only, so writing to it
- * needs no locking.
+ * The thread function. arg points to the worker's number, used for the
+ * name of its log file threadXX.txt. Only this thread writes to that file,
+ * so no lock is needed for it.
  */
 static void *worker_main(void *arg)
 {
@@ -88,7 +92,8 @@ static void *worker_main(void *arg)
         stats_add(end - job->read_time_ms);
 
         free(job);
-        queue_job_done();       /* only now may dispatcher_wait return */
+        /* last step: from here dispatcher_wait may treat this job as finished */
+        queue_job_done();
     }
 
     if (log != NULL)
@@ -97,9 +102,9 @@ static void *worker_main(void *arg)
 }
 
 /*
- * Create cfg->num_threads workers. Returns 0 on success. On failure, the
- * workers already created keep running; the caller must still shut down
- * the queue and call workers_join().
+ * Create all the workers. If pthread_create fails in the middle (e.g. the
+ * system thread limit), the ones already created are still running, so the
+ * caller must call queue_shutdown() and workers_join() before exiting.
  */
 int workers_start(const config_t *cfg)
 {
@@ -121,7 +126,7 @@ int workers_start(const config_t *cfg)
         g_ids[i] = i;
         rc = pthread_create(&g_threads[i], &attr, worker_main, &g_ids[i]);
         if (rc != 0) {
-            /* pthread functions return the error code instead of setting errno */
+            /* pthread_create returns the error code, it doesn't set errno */
             fprintf(stderr, "hw2: pthread_create #%d failed: %s\n", i, strerror(rc));
             pthread_attr_destroy(&attr);
             return -1;
@@ -132,7 +137,7 @@ int workers_start(const config_t *cfg)
     return 0;
 }
 
-/* Wait for every started worker to exit, then free the bookkeeping. */
+/* Wait for all the workers to exit (call after queue_shutdown) */
 void workers_join(void)
 {
     int i;

@@ -1,12 +1,12 @@
 /*
- * stats.c - Job turnaround statistics and stats.txt.
+ * stats.c - turnaround statistics, written to stats.txt at the end.
  *
- * Turnaround of a job = time it ends on a worker - time the dispatcher read
- * its line. So it includes the time the job waited in the queue.
- * Only worker jobs are counted (dispatcher_* lines are not jobs).
+ * As defined in the assignment, a job's turnaround time is from the moment
+ * the dispatcher read its line until a worker finished it, so the time it
+ * waited in the queue is included. Only worker lines are jobs.
  *
- * Several workers finish jobs at the same time, so the accumulators are
- * protected by stats_mutex.
+ * Many workers can finish jobs at the same moment, so sum/min/max/count
+ * are updated under stats_mutex.
  */
 #include <stdio.h>
 #include <errno.h>
@@ -20,7 +20,7 @@ static long long g_sum = 0;
 static long long g_min = 0;
 static long long g_max = 0;
 
-/* Worker: record the turnaround time of one finished job. */
+/* Worker: add one finished job */
 void stats_add(long long turnaround_ms)
 {
     pthread_mutex_lock(&stats_mutex);
@@ -34,9 +34,9 @@ void stats_add(long long turnaround_ms)
 }
 
 /*
- * Dispatcher, after all workers exited: write stats.txt.
- * With no jobs at all, min/max/sum are 0 and the average is 0.000000
- * (avoids dividing by zero).
+ * Dispatcher, after all workers exited. Format as in the assignment
+ * (%lld for times, %f for the average). If there were no jobs at all
+ * everything is 0, so we don't divide by zero.
  */
 int stats_write(long long total_ms)
 {
@@ -48,7 +48,7 @@ int stats_write(long long total_ms)
         fprintf(stderr, "hw2: cannot create stats.txt: %s\n", strerror(saved_errno));
         return -1;
     }
-    pthread_mutex_lock(&stats_mutex);   /* not strictly needed (threads joined), but cheap */
+    pthread_mutex_lock(&stats_mutex);   /* workers are already joined, but it doesn't hurt */
     avg = (g_count > 0) ? (double)g_sum / (double)g_count : 0.0;
     fprintf(f, "total running time: %lld milliseconds\n", total_ms);
     fprintf(f, "sum of jobs turnaround time: %lld milliseconds\n", g_sum);

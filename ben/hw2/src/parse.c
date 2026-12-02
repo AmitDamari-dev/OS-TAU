@@ -1,15 +1,18 @@
 /*
- * parse.c - Parsing of command-file lines.
+ * parse.c - parsing the lines of the command file.
  *
- * Line kinds:
+ * Valid lines:
  *   dispatcher_msleep x
  *   dispatcher_wait
- *   worker <basic>; <basic>; ...      basic = msleep x | increment x |
- *                                             decrement x | repeat x
- * Words may be separated by any number of spaces/tabs.
+ *   worker cmd; cmd; ...    where cmd is msleep x / increment x /
+ *                           decrement x / repeat x
+ * Any amount of spaces is allowed between words.
  *
- * parse_line() never modifies its input: the original text is needed later
- * for the log files ("START job %s").
+ * The parser works on copies and never changes the line it gets, because
+ * the original text is printed later in the logs ("START job ...").
+ * We use strtok_r and not strtok: strtok keeps its position in a static
+ * variable, so it can't be nested (we split by ';' and then by spaces)
+ * and it isn't thread-safe.
  */
 #include <stddef.h>
 #include <stdio.h>
@@ -20,7 +23,7 @@
 
 #define WS " \t"
 
-/* Remove a trailing "\n" or "\r\n" in place. */
+/* Also handles "\r\n", in case the command file was written on Windows */
 void strip_newline(char *line)
 {
     size_t n = strlen(line);
@@ -29,7 +32,7 @@ void strip_newline(char *line)
         line[--n] = '\0';
 }
 
-/* Parse a whole non-negative decimal number. Returns 0 on success. */
+/* strtoll + checks, so "12abc", "" and "-3" are rejected */
 static int parse_nonneg(const char *s, long long *out)
 {
     char *end;
@@ -46,10 +49,10 @@ static int parse_nonneg(const char *s, long long *out)
 }
 
 /*
- * Parse one basic command, e.g. "  increment   5 ".
- * seg is modified (strtok_r). Returns 0 on success, 1 if seg is blank
- * (e.g. text after a trailing ';'), -1 on error.
- * *is_repeat is set when the command is "repeat".
+ * One basic command, e.g. "  increment   5 ".
+ * Returns 0 if OK, 1 for an empty piece (like after a trailing ';'),
+ * -1 on an error. An increment/decrement of a counter that doesn't exist
+ * is an error, since there's no file for it.
  */
 static int parse_basic(char *seg, int num_counters, basic_cmd_t *cmd, int *is_repeat)
 {
@@ -86,7 +89,7 @@ static int parse_basic(char *seg, int num_counters, basic_cmd_t *cmd, int *is_re
     return 0;
 }
 
-/* Parse the part of a worker line after the word "worker". */
+/* Everything after the word "worker", split by ';' */
 static int parse_worker_body(char *body, int num_counters, parsed_line_t *out)
 {
     char *save = NULL;
@@ -101,14 +104,14 @@ static int parse_worker_body(char *body, int num_counters, parsed_line_t *out)
         if (rc < 0)
             return -1;
         if (rc == 1)
-            continue;                       /* blank segment */
+            continue;
         if (is_repeat) {
             if (seen_repeat) {
                 fprintf(stderr, "hw2: more than one repeat in a job\n");
                 return -1;
             }
             seen_repeat = 1;
-            out->repeat_pos = out->num_cmds;  /* body starts at the next command */
+            out->repeat_pos = out->num_cmds;  /* commands from here on are repeated */
             out->repeat_count = cmd.arg;
             continue;
         }
@@ -122,9 +125,9 @@ static int parse_worker_body(char *body, int num_counters, parsed_line_t *out)
 }
 
 /*
- * Parse one line (without its newline) into *out.
- * Returns 0 on success, -1 if the line is invalid (out->type = LINE_INVALID,
- * and a message was printed to stderr).
+ * Parse one line (newline already removed).
+ * On a bad line: prints why to stderr, sets LINE_INVALID and returns -1.
+ * The caller skips such a line as a whole - we don't run half a job.
  */
 int parse_line(const char *line, int num_counters, parsed_line_t *out)
 {
@@ -150,7 +153,7 @@ int parse_line(const char *line, int num_counters, parsed_line_t *out)
     }
 
     if (strcmp(word, "worker") == 0) {
-        /* Job body = everything after the word "worker" in the original line */
+        /* take the rest of the original line, since buf was cut by strtok_r */
         char body[MAX_LINE_LEN + 1];
 
         strcpy(body, line + (word - buf) + strlen(word));
@@ -181,7 +184,7 @@ int parse_line(const char *line, int num_counters, parsed_line_t *out)
     return -1;
 }
 
-/* Debug helper: print a parsed line in a readable one-line form. */
+/* For debugging only (was used to test the parser in stage 2) */
 void parsed_line_print(FILE *f, const parsed_line_t *pl)
 {
     static const char *const line_names[] = {

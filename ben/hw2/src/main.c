@@ -1,11 +1,14 @@
 /*
- * main.c - Dispatcher (main thread) for HW2.
+ * main.c - the dispatcher (main thread).
  *
  * Usage: hw2 cmdfile.txt num_threads num_counters log_enabled
  *
- * Flow: init -> start workers -> read the command file line by line
- *       (dispatcher lines run here, worker lines go to the queue)
- *       -> wait for all jobs -> shut down workers -> cleanup.
+ * 1. Check the arguments, create the counter files, start the workers.
+ * 2. Read the command file line by line. dispatcher_msleep/dispatcher_wait
+ *    are executed here by the dispatcher itself; worker lines are put on
+ *    the queue and the dispatcher continues to the next line right away.
+ * 3. At end of file wait for all the jobs, stop the workers and write
+ *    stats.txt.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,9 +18,8 @@
 #include "hw2.h"
 
 /*
- * Parse a whole decimal integer in [min, max].
- * Rejects empty strings, trailing garbage ("12abc") and out-of-range values.
- * Returns 0 on success, -1 on failure.
+ * strtol instead of atoi: atoi("4x") silently returns 4, and atoi("abc")
+ * returns 0. Here both are rejected, as well as values out of [min, max].
  */
 static int parse_int(const char *s, int min, int max, int *out)
 {
@@ -43,9 +45,9 @@ static void usage(void)
 }
 
 /*
- * Read one line of at most MAX_LINE_LEN characters (plus newline) into buf,
- * which must hold MAX_LINE_LEN + 2 bytes. A longer line is consumed to its
- * end and reported through *too_long. Returns 0 at EOF, 1 otherwise.
+ * Read one line (max 1024 chars + newline, so buf needs MAX_LINE_LEN + 2).
+ * If the line is longer, the rest of it is read and thrown away, so it
+ * isn't mistaken for the next line. Returns 0 at end of file.
  */
 static int read_line(FILE *f, char *buf, int *too_long)
 {
@@ -60,12 +62,12 @@ static int read_line(FILE *f, char *buf, int *too_long)
 
         *too_long = 1;
         while ((c = fgetc(f)) != EOF && c != '\n')
-            ;                               /* discard the rest of the line */
+            ;
     }
     return 1;
 }
 
-/* Validate argv into cfg. Returns 0 on success, -1 on failure. */
+/* Check the 4 arguments and fill cfg */
 static int parse_args(int argc, char *argv[], config_t *cfg)
 {
     if (argc != 5) {
@@ -89,9 +91,10 @@ static int parse_args(int argc, char *argv[], config_t *cfg)
 }
 
 /*
- * With logs on, every worker keeps threadXX.txt open, so up to 4096 files
- * are open at once. The usual soft limit is 1024 open files; raise it as far
- * as the hard limit allows. (Only a problem for very large num_threads.)
+ * With logs on, each worker keeps its threadXX.txt open for the whole run,
+ * so with 4096 threads there are more than 4096 open files. The default
+ * soft limit is usually 1024, so we raise it (up to the hard limit, which
+ * a normal user is allowed to do).
  */
 static void raise_open_files_limit(int needed)
 {
@@ -111,16 +114,16 @@ int main(int argc, char *argv[])
 {
     config_t cfg;
     FILE *cmdf;
-    FILE *dlog = NULL;      /* dispatcher.txt, when log_enabled */
+    FILE *dlog = NULL;      /* dispatcher.txt, only if log_enabled */
 
-    time_init();   /* "time since the running of hw2" starts here */
+    time_init();   /* all times are measured from here */
 
     if (parse_args(argc, argv, &cfg) != 0) {
         usage();
         return 1;
     }
 
-    /* Open the command file now, so a bad path fails before any side effects */
+    /* open it first, so a wrong path fails before we create any files */
     cmdf = fopen(cfg.cmdfile, "r");
     if (cmdf == NULL) {
         int saved_errno = errno;
@@ -134,7 +137,7 @@ int main(int argc, char *argv[])
     }
 
     if (cfg.log_enabled) {
-        /* worker logs + counters + dispatcher.txt + stdio + slack */
+        /* thread logs + counter file + dispatcher.txt + some spare */
         raise_open_files_limit(cfg.num_threads + MAX_COUNTERS + 64);
         dlog = fopen("dispatcher.txt", "w");
         if (dlog == NULL) {
@@ -144,7 +147,7 @@ int main(int argc, char *argv[])
     }
 
     if (workers_start(&cfg) != 0) {
-        queue_shutdown();       /* release whatever workers did start */
+        queue_shutdown();       /* the workers that did start must exit too */
         workers_join();
         counters_cleanup();
         if (dlog != NULL)
@@ -153,17 +156,18 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    /* ---- Dispatcher loop ---- */
+    /* The dispatcher loop */
     {
         char line[MAX_LINE_LEN + 2];
         int too_long;
 
         while (read_line(cmdf, line, &too_long)) {
-            long long read_time = elapsed_ms();   /* turnaround starts here */
+            long long read_time = elapsed_ms();   /* the job's turnaround starts here */
             job_t *job;
 
             strip_newline(line);
-            if (dlog != NULL)       /* every line read is logged, valid or not */
+            /* the assignment says to log each line read, so bad/empty lines too */
+            if (dlog != NULL)
                 fprintf(dlog, "TIME %lld: read cmd line: %s\n", read_time, line);
             if (too_long) {
                 fprintf(stderr, "hw2: line longer than %d characters, skipped\n",
@@ -182,7 +186,7 @@ int main(int argc, char *argv[])
             case LINE_WORKER:
                 strcpy(job->line, line);
                 job->read_time_ms = read_time;
-                queue_push(job);            /* a worker now owns (and frees) it */
+                queue_push(job);            /* from now on the worker frees it */
                 job = NULL;
                 break;
             case LINE_DISPATCHER_MSLEEP:
@@ -192,14 +196,15 @@ int main(int argc, char *argv[])
                 queue_wait_all();
                 break;
             case LINE_EMPTY:
-            case LINE_INVALID:              /* error already printed by parse_line */
+            case LINE_INVALID:              /* parse_line already printed the error */
                 break;
             }
-            free(job);                      /* free(NULL) is a no-op */
+            free(job);                      /* NULL if it was queued, free(NULL) is fine */
         }
     }
 
-    /* End of file: wait for the remaining jobs, then stop the workers */
+    /* End of file: let the remaining jobs finish, then stop the workers.
+     * stats.txt is written last, when no worker can still update it. */
     queue_wait_all();
     queue_shutdown();
     workers_join();
