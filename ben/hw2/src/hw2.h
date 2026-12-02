@@ -85,6 +85,10 @@ void queue_shutdown(void);        /* dispatcher: release idle workers   */
 int workers_start(const config_t *cfg);
 void workers_join(void);
 
+/* ---- Statistics (stats.c) ---- */
+void stats_add(long long turnaround_ms);
+int stats_write(long long total_ms);
+
 /* util.c - wall-clock time since program start, sleeping */
 void time_init(void);
 long long elapsed_ms(void);

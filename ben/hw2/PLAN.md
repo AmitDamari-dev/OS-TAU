@@ -88,7 +88,7 @@ Every stage ends with a check on the VM (Ubuntu, user `osboxes`, repo at `~/OS-T
 | Trailing `\n` in the line copied to logs | Strip `\n` (and `\r`), add a single `\n` |
 | Does `dispatcher.txt` log `worker` lines too | Yes ("each time it reads a line") |
 | No jobs at all (count = 0) | min, max, sum = 0; average 0.000000 |
-| Empty lines | Skip; whether to log them is our call |
+| Empty lines | Not executed, but logged in dispatcher.txt like every line read (decided in stage 5) |
 | `pthread_create` fails (e.g. EAGAIN: terminal cgroup `pids.max` = 2272 on the VM) | Print error, release started workers, exit 1. Test 4096 threads with `systemd-run --user --scope -p TasksMax=4500` |
 
 ## Work split (proposal)

@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 #include <pthread.h>
 #include "hw2.h"
 
@@ -16,6 +17,7 @@
 static pthread_t *g_threads = NULL;
 static int *g_ids = NULL;
 static int g_num_started = 0;
+static int g_log_enabled = 0;
 
 /* Execute a single basic command. */
 static void run_basic(const basic_cmd_t *cmd)
@@ -49,19 +51,48 @@ static void run_job(const parsed_line_t *pl)
             run_basic(&pl->cmds[i]);
 }
 
-/* Thread entry point. arg points to this worker's number (0..num_threads-1). */
+/*
+ * Thread entry point. arg points to this worker's number (0..num_threads-1).
+ *
+ * The log file threadXX.txt belongs to this thread only, so writing to it
+ * needs no locking.
+ */
 static void *worker_main(void *arg)
 {
     int id = *(int *)arg;
+    FILE *log = NULL;
     job_t *job;
 
-    (void)id;   /* used for threadXX.txt in stage 5 */
+    if (g_log_enabled) {
+        char name[32];
+
+        snprintf(name, sizeof(name), "thread%02d.txt", id);
+        log = fopen(name, "w");
+        if (log == NULL) {
+            int saved_errno = errno;
+            fprintf(stderr, "hw2: cannot create %s: %s\n", name, strerror(saved_errno));
+        }
+    }
 
     while ((job = queue_pop()) != NULL) {
+        long long end;
+
+        if (log != NULL)
+            fprintf(log, "TIME %lld: START job %s\n", elapsed_ms(), job->line);
+
         run_job(&job->parsed);
+
+        end = elapsed_ms();
+        if (log != NULL)
+            fprintf(log, "TIME %lld: END job %s\n", end, job->line);
+        stats_add(end - job->read_time_ms);
+
         free(job);
         queue_job_done();       /* only now may dispatcher_wait return */
     }
+
+    if (log != NULL)
+        fclose(log);
     return NULL;
 }
 
@@ -82,6 +113,7 @@ int workers_start(const config_t *cfg)
         return -1;
     }
 
+    g_log_enabled = cfg->log_enabled;
     pthread_attr_init(&attr);
     pthread_attr_setstacksize(&attr, WORKER_STACK_SIZE);
 

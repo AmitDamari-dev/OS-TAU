@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <errno.h>
 #include <string.h>
+#include <sys/resource.h>
 #include "hw2.h"
 
 /*
@@ -87,10 +88,30 @@ static int parse_args(int argc, char *argv[], config_t *cfg)
     return 0;
 }
 
+/*
+ * With logs on, every worker keeps threadXX.txt open, so up to 4096 files
+ * are open at once. The usual soft limit is 1024 open files; raise it as far
+ * as the hard limit allows. (Only a problem for very large num_threads.)
+ */
+static void raise_open_files_limit(int needed)
+{
+    struct rlimit rl;
+
+    if (getrlimit(RLIMIT_NOFILE, &rl) != 0)
+        return;
+    if (rl.rlim_cur != RLIM_INFINITY && rl.rlim_cur < (rlim_t)needed) {
+        rl.rlim_cur = (rl.rlim_max == RLIM_INFINITY || rl.rlim_max >= (rlim_t)needed)
+                      ? (rlim_t)needed : rl.rlim_max;
+        if (setrlimit(RLIMIT_NOFILE, &rl) != 0)
+            fprintf(stderr, "hw2: could not raise the open-files limit\n");
+    }
+}
+
 int main(int argc, char *argv[])
 {
     config_t cfg;
     FILE *cmdf;
+    FILE *dlog = NULL;      /* dispatcher.txt, when log_enabled */
 
     time_init();   /* "time since the running of hw2" starts here */
 
@@ -112,10 +133,22 @@ int main(int argc, char *argv[])
         return 1;
     }
 
+    if (cfg.log_enabled) {
+        /* worker logs + counters + dispatcher.txt + stdio + slack */
+        raise_open_files_limit(cfg.num_threads + MAX_COUNTERS + 64);
+        dlog = fopen("dispatcher.txt", "w");
+        if (dlog == NULL) {
+            int saved_errno = errno;
+            fprintf(stderr, "hw2: cannot create dispatcher.txt: %s\n", strerror(saved_errno));
+        }
+    }
+
     if (workers_start(&cfg) != 0) {
         queue_shutdown();       /* release whatever workers did start */
         workers_join();
         counters_cleanup();
+        if (dlog != NULL)
+            fclose(dlog);
         fclose(cmdf);
         return 1;
     }
@@ -130,6 +163,8 @@ int main(int argc, char *argv[])
             job_t *job;
 
             strip_newline(line);
+            if (dlog != NULL)       /* every line read is logged, valid or not */
+                fprintf(dlog, "TIME %lld: read cmd line: %s\n", read_time, line);
             if (too_long) {
                 fprintf(stderr, "hw2: line longer than %d characters, skipped\n",
                         MAX_LINE_LEN);
@@ -169,7 +204,11 @@ int main(int argc, char *argv[])
     queue_shutdown();
     workers_join();
 
+    stats_write(elapsed_ms());
+
     counters_cleanup();
+    if (dlog != NULL)
+        fclose(dlog);
     fclose(cmdf);
     return 0;
 }
