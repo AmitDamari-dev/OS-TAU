@@ -7,6 +7,7 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -48,7 +49,7 @@ static int parse_int(const char *s, int *out) {
     char *end = NULL;
     errno = 0;
     long val = strtol(s, &end, 10);
-    if (errno != 0 || *end != '\0') {
+    if (errno != 0 || end == s || *end != '\0' || val < INT_MIN || val > INT_MAX) {
         return -1;
     }
 
@@ -103,15 +104,28 @@ static int init_state(hw2_state_t *state, int num_threads, int num_counters, int
 
     queue_init(&state->queue);
 
-    if (pthread_mutex_init(&state->queue_lock, NULL) != 0 ||
-        pthread_cond_init(&state->work_cond, NULL) != 0 ||
-        pthread_cond_init(&state->done_cond, NULL) != 0 ||
-        pthread_mutex_init(&state->stats.lock, NULL) != 0) {
+    int q_ok = (pthread_mutex_init(&state->queue_lock, NULL) == 0);
+    int w_ok = (pthread_cond_init(&state->work_cond, NULL) == 0);
+    int d_ok = (pthread_cond_init(&state->done_cond, NULL) == 0);
+    int s_ok = (pthread_mutex_init(&state->stats.lock, NULL) == 0);
+    int l_ok = (pthread_mutex_init(&state->log_lock, NULL) == 0);
+
+    if (!q_ok || !w_ok || !d_ok || !s_ok || !l_ok) {
         fprintf(stderr, "hw2: failed to initialize sync primitives\n");
+        if (q_ok) pthread_mutex_destroy(&state->queue_lock);
+        if (w_ok) pthread_cond_destroy(&state->work_cond);
+        if (d_ok) pthread_cond_destroy(&state->done_cond);
+        if (s_ok) pthread_mutex_destroy(&state->stats.lock);
+        if (l_ok) pthread_mutex_destroy(&state->log_lock);
         return -1;
     }
 
     if (counters_init(state) != 0) {
+        pthread_mutex_destroy(&state->queue_lock);
+        pthread_cond_destroy(&state->work_cond);
+        pthread_cond_destroy(&state->done_cond);
+        pthread_mutex_destroy(&state->stats.lock);
+        pthread_mutex_destroy(&state->log_lock);
         return -1;
     }
 
@@ -125,6 +139,7 @@ static void destroy_state(hw2_state_t *state) {
     pthread_cond_destroy(&state->work_cond);
     pthread_cond_destroy(&state->done_cond);
     pthread_mutex_destroy(&state->stats.lock);
+    pthread_mutex_destroy(&state->log_lock);
 }
 
 int main(int argc, char **argv) {
@@ -164,6 +179,21 @@ int main(int argc, char **argv) {
             fclose(cmd_fp);
             destroy_state(&state);
             return 1;
+        }
+
+        // Pre-create thread logs serially so we never hold 4096 open FDs at once
+        for (int i = 0; i < num_threads; i++) {
+            char log_name[32];
+            snprintf(log_name, sizeof(log_name), "thread%02d.txt", i);
+            FILE *tfp = fopen(log_name, "w");
+            if (tfp == NULL) {
+                perror("fopen");
+                fclose(dispatcher_log);
+                fclose(cmd_fp);
+                destroy_state(&state);
+                return 1;
+            }
+            fclose(tfp);
         }
     }
 
@@ -208,7 +238,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    char line[MAX_LINE_LEN + 2];
+    char line[MAX_LINE_LEN + 4];
     while (fgets(line, sizeof(line), cmd_fp) != NULL) {
         size_t len = strlen(line);
         while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) {
@@ -243,6 +273,10 @@ int main(int argc, char **argv) {
         } else if (strcmp(cmd, "dispatcher_wait") == 0) {
             wait_for_pending_jobs(&state);
         } else if (strcmp(cmd, "worker") == 0) {
+            if (num_threads == 0) {
+                fprintf(stderr, "hw2: cannot run worker job with 0 threads\n");
+                continue;
+            }
             pthread_mutex_lock(&state.queue_lock);
             if (queue_push(&state.queue, line, read_ms) == 0) {
                 state.pending_jobs++;

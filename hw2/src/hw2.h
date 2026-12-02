@@ -50,6 +50,7 @@ typedef struct {
     int shutdown;
 
     pthread_mutex_t counter_locks[MAX_COUNTERS];
+    pthread_mutex_t log_lock;
     stats_t stats;
 } hw2_state_t;
 
@@ -69,7 +70,7 @@ void queue_destroy(job_queue_t *q);
 // counters.c
 int counters_init(hw2_state_t *state);
 void counters_destroy(hw2_state_t *state);
-int counter_update(hw2_state_t *state, int index, long long delta);
+int counter_update(hw2_state_t *state, long long index, long long delta);
 
 // worker.c
 void *worker_main(void *arg);

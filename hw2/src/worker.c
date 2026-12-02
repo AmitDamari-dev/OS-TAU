@@ -23,9 +23,9 @@ static void run_basic_cmd(hw2_state_t *state, const char *cmd) {
     if (strcmp(op, "msleep") == 0) {
         sleep_ms(val);
     } else if (strcmp(op, "increment") == 0) {
-        counter_update(state, (int)val, 1);
+        counter_update(state, val, 1);
     } else if (strcmp(op, "decrement") == 0) {
-        counter_update(state, (int)val, -1);
+        counter_update(state, val, -1);
     }
 }
 
@@ -62,9 +62,11 @@ static void execute_job(hw2_state_t *state, const char *line) {
         if (sscanf(cmds[i], "%31s %lld", op, &count) == 2 &&
             strcmp(op, "repeat") == 0) {
             // Repeat everything after this command 'count' times
-            for (long long r = 0; r < count; r++) {
-                for (int j = i + 1; j < num_cmds; j++) {
-                    run_basic_cmd(state, cmds[j]);
+            if (i + 1 < num_cmds) {
+                for (long long r = 0; r < count; r++) {
+                    for (int j = i + 1; j < num_cmds; j++) {
+                        run_basic_cmd(state, cmds[j]);
+                    }
                 }
             }
             break;
@@ -95,20 +97,27 @@ static void record_stats(hw2_state_t *state, long long turnaround_ms) {
     pthread_mutex_unlock(&state->stats.lock);
 }
 
+static void write_worker_log(hw2_state_t *state, int id, const char *tag,
+                             long long time_ms, const char *job_line) {
+    char log_name[32];
+    snprintf(log_name, sizeof(log_name), "thread%02d.txt", id);
+
+    // Open-append-close under log_lock so 4096 threads never hit ulimit -n
+    pthread_mutex_lock(&state->log_lock);
+    FILE *fp = fopen(log_name, "a");
+    if (fp != NULL) {
+        fprintf(fp, "TIME %lld: %s job %s\n", time_ms, tag, job_line);
+        fclose(fp);
+    } else {
+        perror("fopen");
+    }
+    pthread_mutex_unlock(&state->log_lock);
+}
+
 void *worker_main(void *arg) {
     worker_arg_t *warg = (worker_arg_t *)arg;
     int id = warg->id;
     hw2_state_t *state = warg->state;
-
-    FILE *log_fp = NULL;
-    if (state->log_enabled) {
-        char log_name[32];
-        snprintf(log_name, sizeof(log_name), "thread%02d.txt", id);
-        log_fp = fopen(log_name, "w");
-        if (log_fp == NULL) {
-            perror("fopen");
-        }
-    }
 
     while (1) {
         pthread_mutex_lock(&state->queue_lock);
@@ -126,18 +135,16 @@ void *worker_main(void *arg) {
         job_t *job = queue_pop(&state->queue);
         pthread_mutex_unlock(&state->queue_lock);
 
-        if (log_fp != NULL) {
-            fprintf(log_fp, "TIME %lld: START job %s\n",
-                    elapsed_ms(&state->start_time), job->line);
-            fflush(log_fp);
+        if (state->log_enabled) {
+            write_worker_log(state, id, "START",
+                             elapsed_ms(&state->start_time), job->line);
         }
 
         execute_job(state, job->line);
 
         long long end_ms = elapsed_ms(&state->start_time);
-        if (log_fp != NULL) {
-            fprintf(log_fp, "TIME %lld: END job %s\n", end_ms, job->line);
-            fflush(log_fp);
+        if (state->log_enabled) {
+            write_worker_log(state, id, "END", end_ms, job->line);
         }
 
         // Record stats before waking dispatcher_wait so stats.txt sees all jobs
@@ -150,10 +157,6 @@ void *worker_main(void *arg) {
             pthread_cond_signal(&state->done_cond);
         }
         pthread_mutex_unlock(&state->queue_lock);
-    }
-
-    if (log_fp != NULL) {
-        fclose(log_fp);
     }
 
     return NULL;

@@ -46,22 +46,23 @@ void counters_destroy(hw2_state_t *state) {
     }
 }
 
-int counter_update(hw2_state_t *state, int index, long long delta) {
+int counter_update(hw2_state_t *state, long long index, long long delta) {
     if (index < 0 || index >= state->num_counters) {
-        fprintf(stderr, "hw2: counter index %d out of range\n", index);
+        fprintf(stderr, "hw2: counter index %lld out of range\n", index);
         return -1;
     }
 
+    int idx = (int)index;
     char path[32];
-    counter_filename(index, path, sizeof(path));
+    counter_filename(idx, path, sizeof(path));
 
     // Lock only this counter so other counters can still run in parallel
-    pthread_mutex_lock(&state->counter_locks[index]);
+    pthread_mutex_lock(&state->counter_locks[idx]);
 
     FILE *fp = fopen(path, "r");
     if (fp == NULL) {
         perror("fopen");
-        pthread_mutex_unlock(&state->counter_locks[index]);
+        pthread_mutex_unlock(&state->counter_locks[idx]);
         return -1;
     }
 
@@ -69,7 +70,7 @@ int counter_update(hw2_state_t *state, int index, long long delta) {
     if (fscanf(fp, "%lld", &val) != 1) {
         fprintf(stderr, "hw2: failed to read %s\n", path);
         fclose(fp);
-        pthread_mutex_unlock(&state->counter_locks[index]);
+        pthread_mutex_unlock(&state->counter_locks[idx]);
         return -1;
     }
     fclose(fp);
@@ -80,13 +81,13 @@ int counter_update(hw2_state_t *state, int index, long long delta) {
     fp = fopen(path, "w");
     if (fp == NULL) {
         perror("fopen");
-        pthread_mutex_unlock(&state->counter_locks[index]);
+        pthread_mutex_unlock(&state->counter_locks[idx]);
         return -1;
     }
 
     fprintf(fp, "%lld\n", val);
     fclose(fp);
 
-    pthread_mutex_unlock(&state->counter_locks[index]);
+    pthread_mutex_unlock(&state->counter_locks[idx]);
     return 0;
 }
