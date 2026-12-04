@@ -1,0 +1,13 @@
+worker increment 0
+worker increment 1; increment 1
+worker msleep 50; decrement 2
+dispatcher_msleep 100
+worker repeat 10; increment 3; msleep 5
+worker increment 4; repeat 5; increment 4; decrement 5
+dispatcher_wait
+worker repeat 20; increment 0
+worker   msleep 30 ;  increment 1;decrement 1
+dispatcher_msleep 20
+worker repeat 3; msleep 10; increment 2; increment 2
+dispatcher_wait
+worker decrement 0
