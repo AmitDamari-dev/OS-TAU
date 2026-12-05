@@ -14,7 +14,6 @@
 #include <stdlib.h>
 #include <errno.h>
 #include <string.h>
-#include <sys/resource.h>
 #include "hw2.h"
 
 /*
@@ -90,26 +89,6 @@ static int parse_args(int argc, char *argv[], config_t *cfg)
     return 0;
 }
 
-/*
- * With logs on, each worker keeps its threadXX.txt open for the whole run,
- * so with 4096 threads there are more than 4096 open files. The default
- * soft limit is usually 1024, so we raise it (up to the hard limit, which
- * a normal user is allowed to do).
- */
-static void raise_open_files_limit(int needed)
-{
-    struct rlimit rl;
-
-    if (getrlimit(RLIMIT_NOFILE, &rl) != 0)
-        return;
-    if (rl.rlim_cur != RLIM_INFINITY && rl.rlim_cur < (rlim_t)needed) {
-        rl.rlim_cur = (rl.rlim_max == RLIM_INFINITY || rl.rlim_max >= (rlim_t)needed)
-                      ? (rlim_t)needed : rl.rlim_max;
-        if (setrlimit(RLIMIT_NOFILE, &rl) != 0)
-            fprintf(stderr, "hw2: could not raise the open-files limit\n");
-    }
-}
-
 int main(int argc, char *argv[])
 {
     config_t cfg;
@@ -137,8 +116,6 @@ int main(int argc, char *argv[])
     }
 
     if (cfg.log_enabled) {
-        /* thread logs + counter file + dispatcher.txt + some spare */
-        raise_open_files_limit(cfg.num_threads + MAX_COUNTERS + 64);
         dlog = fopen("dispatcher.txt", "w");
         if (dlog == NULL) {
             int saved_errno = errno;

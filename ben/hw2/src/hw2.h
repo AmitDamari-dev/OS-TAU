@@ -25,8 +25,11 @@ typedef struct {
 
 /* ---- Parsing (parse.c) ---- */
 
-/* A line has at most 1024 chars and "msleep 0;" alone takes 9, so 512 is plenty */
-#define MAX_BASIC_CMDS 512
+/*
+ * A job line has at most 1024 chars. The shortest basic command, "msleep 0;",
+ * takes 9, so a line can't hold more than (1024 - 7) / 9 + 1 = 114 of them.
+ */
+#define MAX_BASIC_CMDS 128
 
 typedef enum {
     BC_MSLEEP,

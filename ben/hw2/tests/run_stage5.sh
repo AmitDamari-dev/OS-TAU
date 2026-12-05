@@ -72,6 +72,14 @@ check "thread log files" "$(ls thread*.txt | wc -l)" 4096
 check "last one is thread4095.txt" "$(ls thread4095.txt 2>/dev/null)" "thread4095.txt"
 check "count00" "$(cat count00.txt)" 50
 
+echo "== 7. hard open-files limit of 1024 with 4096 threads (Amit's fd test)"
+for i in $(seq 50); do echo "worker increment 0"; done > t7.txt
+clean; ( ulimit -n 1024; "$HW2" t7.txt 4096 1 1 2> err7.txt ); check "exit code" $? 0
+check "count00 (no lost update)" "$(cat count00.txt)" 50
+check "thread log files" "$(ls thread*.txt | wc -l)" 4096
+check "START+END lines" "$(cat thread*.txt | wc -l)" 100
+check "no errors" "$(wc -l < err7.txt)" 0
+
 echo "== 6. no jobs: stats are zero, no division by zero"
 printf 'dispatcher_msleep 10\n' > t6.txt
 clean; "$HW2" t6.txt 2 0 0
