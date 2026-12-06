@@ -1,0 +1,9 @@
+﻿flowchart LR
+    F["cmdfile.txt"] --> D["Dispatcher<br/>(main thread)"]
+    D -- "push job" --> Q[("Job queue<br/>FIFO")]
+    Q -- "pop job" --> W["Worker threads<br/>0 .. N-1"]
+    W -. "job finished,<br/>wake dispatcher" .-> D
+    D --> DL["dispatcher.txt"]
+    D --> S["stats.txt"]
+    W --> C["countXX.txt<br/>one mutex each"]
+    W --> T["threadXX.txt<br/>max 64 open"]

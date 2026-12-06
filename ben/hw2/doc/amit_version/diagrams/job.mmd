@@ -1,0 +1,18 @@
+﻿sequenceDiagram
+    participant D as Dispatcher
+    participant Q as Job queue
+    participant W as Worker
+    participant C as countXX.txt
+    participant S as Stats
+    Note over D: read line, save time, parse
+    D->>Q: push job (pending + 1)
+    Q-->>W: wake a sleeping worker
+    W->>Q: pop job
+    Note over W: log START
+    loop each command, repeat x times
+        W->>C: lock, read, write, unlock
+    end
+    Note over W: log END
+    W->>S: add turnaround time
+    W->>Q: job done (pending - 1)
+    Q-->>D: pending is 0: wake dispatcher

@@ -2,162 +2,79 @@
 <html lang="en"><head><meta charset="utf-8">
 <title>HW2 - Dispatcher / Worker</title>
 <style>
-@page { size: A4; margin: 0; }
-* { box-sizing: border-box; }
-body { margin: 0; font-family: "Segoe UI", Calibri, Arial, sans-serif; color: #1d2433; font-size: 11.2pt; line-height: 1.45; }
-.page { width: 210mm; height: 297mm; padding: 15mm 16mm 12mm; position: relative; page-break-after: always; overflow: hidden; }
-.page:last-child { page-break-after: auto; }
-h1 { font-size: 21pt; margin: 0; letter-spacing: -0.3px; }
-.sub { color: #5b6577; margin: 2px 0 0; font-size: 10pt; }
-.bar { height: 3px; width: 46px; background: #2f6fed; margin: 9px 0 12px; border-radius: 2px; }
-h2 { font-size: 13.5pt; margin: 20px 0 6px; color: #2f6fed; }
-p { margin: 3px 0; }
-ul { margin: 3px 0 3px 17px; padding: 0; }
-li { margin: 2px 0; }
-code, .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 9.2pt; background: #eef2fb; padding: 0 3px; border-radius: 3px; }
-table { border-collapse: collapse; width: 100%; font-size: 9.6pt; margin-top: 4px; }
-th { text-align: left; background: #eef2fb; padding: 4px 7px; border-bottom: 1px solid #c9d4ee; }
-td { padding: 4px 7px; border-bottom: 1px solid #e3e8f3; vertical-align: top; }
-.foot { position: absolute; bottom: 8mm; left: 16mm; right: 16mm; font-size: 8.5pt; color: #8a93a5; display: flex; justify-content: space-between; }
-.steps { display: flex; gap: 6px; margin-top: 6px; }
-.step { flex: 1; border: 1px solid #c9d4ee; border-radius: 7px; padding: 6px 7px; font-size: 9pt; background: #f8faff; position: relative; }
-.step b { display: block; color: #2f6fed; font-size: 9pt; margin-bottom: 2px; }
-.step:not(:last-child)::after { content: "\2192"; position: absolute; right: -9px; top: 38%; color: #2f6fed; font-weight: bold; background: #fff; z-index: 2; }
-.two { display: flex; gap: 14px; }
-.two > div { flex: 1; }
-.note { font-size: 8.8pt; color: #5b6577; }
+@page { size: A4; margin: 25.4mm 25.4mm 25.4mm 25.4mm; }
+body { font-family: Arial, Helvetica, sans-serif; font-size: 11pt; line-height: 1.15; color: #000; margin: 0; }
+.title { font-size: 26pt; margin: 0 0 4pt; font-weight: normal; }
+.subtitle { font-size: 12pt; color: #666; margin: 0 0 14pt; }
+h1 { font-size: 20pt; font-weight: normal; margin: 20pt 0 6pt; page-break-after: avoid; }
+h2 { font-size: 16pt; font-weight: normal; margin: 16pt 0 6pt; page-break-after: avoid; }
+p { margin: 0 0 10pt; }
+ul { margin: 0 0 10pt; padding-left: 36pt; }
+li { margin: 0; padding-left: 3pt; }
+code { font-family: "Courier New", monospace; font-size: 10pt; }
+table { border-collapse: collapse; width: 100%; margin: 4pt 0 12pt; } tr { page-break-inside: avoid; }
+th, td { border: 1pt solid #000; padding: 5pt; vertical-align: top; text-align: left; font-size: 11pt; }
+th { font-weight: bold; }
+figure { margin: 6pt 0 12pt; text-align: center; page-break-inside: avoid; }
+figure img { max-width: 100%; }
+figcaption { font-size: 9pt; color: #666; margin-top: 3pt; }
+.pb { page-break-before: always; }
 </style></head><body>
 
-<!-- ================= PAGE 1 ================= -->
-<div class="page">
-  <h1>HW2: Dispatcher and Workers</h1>
-  <p class="sub">Operating Systems 0512.4402 &nbsp;|&nbsp; Ben Kishner (211696083), Amit Damari (326631249)</p>
-  <div class="bar"></div>
+<p class="title">Homework 2: Dispatcher and Workers</p>
+<p class="subtitle">Operating Systems 0512.4402, Ben Kishner (211696083), Amit Damari (326631249)</p>
 
-  <h2>What the program does</h2>
-  <p>Run as <code>hw2 cmdfile.txt num_threads num_counters log_enabled</code>. The main thread (the dispatcher) reads the command file one line at a time.</p>
-  <ul>
-    <li><code>dispatcher_msleep x</code> and <code>dispatcher_wait</code>: the dispatcher does these itself.</li>
-    <li><code>worker ...</code>: the line becomes a job in a queue. Any free worker takes it.</li>
-    <li>Counters live in files (<code>count00.txt</code> ...) and are updated on disk, never only in memory.</li>
-  </ul>
+<h1>1. What the program does</h1>
+<p>The program runs as <code>hw2 cmdfile.txt num_threads num_counters log_enabled</code>. The main thread is the dispatcher. It reads the command file one line at a time.</p>
+<ul>
+  <li><code>dispatcher_msleep x</code> and <code>dispatcher_wait</code> are done by the dispatcher itself.</li>
+  <li>A line that starts with <code>worker</code> becomes a job in a queue, and any free worker takes it.</li>
+  <li>Counters are files (<code>count00.txt</code>, ...). Every increment and decrement is written to the file right away.</li>
+  <li>With <code>log_enabled = 1</code> we also write <code>dispatcher.txt</code> and one <code>threadXX.txt</code> per worker. At the end we write <code>stats.txt</code>.</li>
+</ul>
 
-  <h2>How it fits together</h2>
-  <svg viewBox="0 0 700 330" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Calibri, Arial, sans-serif" font-size="12">
-    <defs>
-      <marker id="ar" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#2f6fed"/></marker>
-      <marker id="ag" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#7b8498"/></marker>
-    </defs>
-    <!-- input -->
-    <rect x="8" y="124" width="104" height="52" rx="8" fill="#fff" stroke="#7b8498"/>
-    <text x="60" y="147" text-anchor="middle" font-weight="600">cmdfile.txt</text>
-    <text x="60" y="164" text-anchor="middle" fill="#5b6577" font-size="10">one command per line</text>
-    <line x1="112" y1="150" x2="150" y2="150" stroke="#7b8498" stroke-width="1.6" marker-end="url(#ag)"/>
-    <!-- dispatcher -->
-    <rect x="152" y="100" width="130" height="100" rx="10" fill="#2f6fed"/>
-    <text x="217" y="128" text-anchor="middle" fill="#fff" font-weight="700" font-size="14">Dispatcher</text>
-    <text x="217" y="147" text-anchor="middle" fill="#dbe6ff" font-size="11">main thread</text>
-    <text x="217" y="168" text-anchor="middle" fill="#fff" font-size="11">reads and parses lines</text>
-    <text x="217" y="184" text-anchor="middle" fill="#fff" font-size="11">msleep / wait itself</text>
-    <line x1="282" y1="150" x2="318" y2="150" stroke="#2f6fed" stroke-width="2" marker-end="url(#ar)"/>
-    <text x="300" y="140" text-anchor="middle" fill="#2f6fed" font-size="10">push</text>
-    <!-- queue -->
-    <rect x="320" y="118" width="116" height="64" rx="8" fill="#fff" stroke="#2f6fed" stroke-width="2"/>
-    <text x="378" y="138" text-anchor="middle" font-weight="700">Job queue</text>
-    <g fill="#cfdcfb" stroke="#2f6fed"><rect x="330" y="148" width="22" height="20" rx="3"/><rect x="357" y="148" width="22" height="20" rx="3"/><rect x="384" y="148" width="22" height="20" rx="3"/></g>
-    <text x="418" y="163" fill="#2f6fed" font-size="14">...</text>
-    <text x="378" y="200" text-anchor="middle" fill="#5b6577" font-size="10.5">FIFO, one mutex</text>
-    <line x1="436" y1="150" x2="476" y2="150" stroke="#2f6fed" stroke-width="2" marker-end="url(#ar)"/>
-    <text x="456" y="140" text-anchor="middle" fill="#2f6fed" font-size="10">pop</text>
-    <!-- workers -->
-    <rect x="478" y="86" width="104" height="128" rx="10" fill="#e6efff" stroke="#2f6fed" stroke-width="1.5"/>
-    <text x="530" y="108" text-anchor="middle" font-weight="700">Workers</text>
-    <g fill="#2f6fed"><rect x="494" y="118" width="72" height="20" rx="5"/><rect x="494" y="144" width="72" height="20" rx="5"/><rect x="494" y="170" width="72" height="20" rx="5"/></g>
-    <g fill="#fff" font-size="11" text-anchor="middle"><text x="530" y="132">thread 0</text><text x="530" y="158">thread 1</text><text x="530" y="184">thread N-1</text></g>
-    <text x="530" y="205" text-anchor="middle" fill="#5b6577" font-size="10">sleep when idle</text>
-    <!-- outputs -->
-    <line x1="582" y1="110" x2="618" y2="64" stroke="#7b8498" stroke-width="1.6" marker-end="url(#ag)"/>
-    <line x1="582" y1="150" x2="618" y2="150" stroke="#7b8498" stroke-width="1.6" marker-end="url(#ag)"/>
-    <line x1="582" y1="190" x2="618" y2="238" stroke="#7b8498" stroke-width="1.6" marker-end="url(#ag)"/>
-    <rect x="620" y="38" width="76" height="46" rx="7" fill="#fff" stroke="#7b8498"/>
-    <text x="658" y="58" text-anchor="middle" font-weight="600" font-size="11">countXX.txt</text>
-    <text x="658" y="74" text-anchor="middle" fill="#5b6577" font-size="9.5">1 mutex each</text>
-    <rect x="620" y="127" width="76" height="46" rx="7" fill="#fff" stroke="#7b8498"/>
-    <text x="658" y="147" text-anchor="middle" font-weight="600" font-size="11">threadXX.txt</text>
-    <text x="658" y="163" text-anchor="middle" fill="#5b6577" font-size="9.5">max 64 open</text>
-    <rect x="620" y="216" width="76" height="46" rx="7" fill="#fff" stroke="#7b8498"/>
-    <text x="658" y="236" text-anchor="middle" font-weight="600" font-size="11">stats.txt</text>
-    <text x="658" y="252" text-anchor="middle" fill="#5b6577" font-size="9.5">mutex, at the end</text>
-    <!-- dispatcher wait back arrow -->
-    <path d="M530 214 L530 290 L217 290 L217 200" fill="none" stroke="#e0782b" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#ar)"/>
-    <text x="374" y="283" text-anchor="middle" fill="#c4601a" font-size="11">last job done: wake the dispatcher (dispatcher_wait)</text>
-    <path d="M217 100 L217 52 L318 52" fill="none" stroke="#7b8498" stroke-width="1.2" stroke-dasharray="3 3"/>
-    <text x="222" y="44" fill="#5b6577" font-size="10">dispatcher.txt (every line it read)</text>
-  </svg>
+<h1>2. Design</h1>
+<p>The dispatcher puts jobs in a FIFO queue and the workers take them out. Figure 1 shows the parts and the files each one writes.</p>
+<figure><img src="diagrams/arch.png" alt="Architecture" style="width:92%"><figcaption>Figure 1. Main parts and files</figcaption></figure>
 
-  <h2>What protects what</h2>
-  <table style="font-size:10.3pt">
-    <tr><th style="width:24%">Lock</th><th style="width:34%">Protects</th><th>Why it is built this way</th></tr>
-    <tr><td><code>q_mutex</code> + 2 condition variables</td><td>The queue and the <i>pending</i> counter</td><td>Idle workers and a waiting dispatcher sleep. No busy waiting.</td></tr>
-    <tr><td>One mutex per counter</td><td>One <code>countXX.txt</code></td><td>Different counters update in parallel. Same counter never loses an update.</td></tr>
-    <tr><td><code>stats_mutex</code></td><td>sum, min, max, count</td><td>Many workers can finish at the same moment.</td></tr>
-    <tr><td>Semaphore, 64 slots</td><td>Open log files</td><td>See next page.</td></tr>
-  </table>
+<h2>2.1 What each lock protects</h2>
+<table>
+  <tr><th style="width:27%">Lock</th><th style="width:28%">Protects</th><th>Why</th></tr>
+  <tr><td><code>q_mutex</code> and two condition variables</td><td>The queue and the <code>pending</code> counter</td><td>Idle workers and a waiting dispatcher sleep instead of looping.</td></tr>
+  <tr><td>One mutex per counter</td><td>One <code>countXX.txt</code></td><td>Different counters update in parallel. The same counter never loses an update.</td></tr>
+  <tr><td><code>stats_mutex</code></td><td>Sum, min, max and count of turnaround times</td><td>Several workers can finish a job at the same moment.</td></tr>
+  <tr><td>Semaphore with 64 slots</td><td>Number of open log files</td><td>Explained in section 4.</td></tr>
+</table>
 
-  <div class="foot"><span>HW2 | Dispatcher / Worker</span><span>1 / 2</span></div>
-</div>
+<h1>3. How one job runs</h1>
+<p>Take the line <code>worker repeat 3; msleep 10; increment 2; increment 2</code>. Figure 2 follows it from the moment the dispatcher reads it. The commands after <code>repeat</code> run 3 times. The job's turnaround time is measured from the first step to the last one, so time in the queue counts.</p>
+<figure><img src="diagrams/job.png" alt="Job sequence" style="width:100%"><figcaption>Figure 2. Life of one worker job</figcaption></figure>
 
-<!-- ================= PAGE 2 ================= -->
-<div class="page">
-  <h2 style="margin-top:0">A run, on a timeline</h2>
-  <p class="note">The first lines of <span class="mono">test.txt</span> with 3 workers. Not to scale, just to show who does what at the same time.</p>
-  <svg viewBox="0 0 700 215" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Calibri, Arial, sans-serif" font-size="11">
-    <g fill="#5b6577" font-weight="600">
-      <text x="4" y="31">Dispatcher</text><text x="4" y="73">Worker 0</text><text x="4" y="113">Worker 1</text><text x="4" y="153">Worker 2</text>
-    </g>
-    <g stroke="#e3e8f3"><line x1="86" y1="20" x2="86" y2="170"/><line x1="86" y1="48" x2="696" y2="48"/><line x1="86" y1="88" x2="696" y2="88"/><line x1="86" y1="128" x2="696" y2="128"/></g>
-    <!-- dispatcher -->
-    <rect x="92" y="20" width="60" height="20" rx="4" fill="#cfdcfb"/><text x="122" y="34" text-anchor="middle" font-size="10">read 3 lines</text>
-    <rect x="156" y="20" width="150" height="20" rx="4" fill="#fbe3cf" stroke="#e0782b"/><text x="231" y="34" text-anchor="middle" font-size="10">dispatcher_msleep 100</text>
-    <rect x="310" y="20" width="110" height="20" rx="4" fill="#cfdcfb"/><text x="365" y="34" text-anchor="middle" font-size="10">read 2 more lines</text>
-    <rect x="424" y="20" width="96" height="20" rx="4" fill="#f6d0d0" stroke="#c0392b"/><text x="472" y="34" text-anchor="middle" font-size="10">wait (sleeps)</text>
-    <!-- workers -->
-    <rect x="96" y="60" width="26" height="20" rx="4" fill="#2f6fed"/><text x="109" y="74" text-anchor="middle" fill="#fff" font-size="9">inc</text>
-    <rect x="312" y="60" width="150" height="20" rx="4" fill="#2f6fed"/><text x="387" y="74" text-anchor="middle" fill="#fff" font-size="10">repeat 10: inc, msleep 5</text>
-    <rect x="100" y="100" width="40" height="20" rx="4" fill="#2f6fed"/><text x="120" y="114" text-anchor="middle" fill="#fff" font-size="9">inc, inc</text>
-    <rect x="330" y="100" width="190" height="20" rx="4" fill="#2f6fed"/><text x="425" y="114" text-anchor="middle" fill="#fff" font-size="10">inc; repeat 5: inc, dec</text>
-    <rect x="104" y="140" width="130" height="20" rx="4" fill="#2f6fed"/><text x="169" y="154" text-anchor="middle" fill="#fff" font-size="10">msleep 50; dec</text>
-    <!-- wait end -->
-    <line x1="520" y1="20" x2="520" y2="170" stroke="#c0392b" stroke-dasharray="4 3"/>
-    <text x="520" y="182" text-anchor="end" fill="#c0392b" font-size="10">last job finished: dispatcher wakes up</text>
-    <text x="92" y="200" fill="#5b6577" font-size="10">time &#8594;</text>
-    <g font-size="10" fill="#5b6577"><rect x="480" y="190" width="10" height="10" fill="#2f6fed"/><text x="494" y="199">worker running a job</text><rect x="590" y="190" width="10" height="10" fill="#cfdcfb"/><text x="604" y="199">dispatcher working</text></g>
-  </svg>
+<h2>3.1 The worker loop</h2>
+<figure><img src="diagrams/worker.png" alt="Worker loop" style="width:100%"><figcaption>Figure 3. What each worker thread does</figcaption></figure>
+<p>Every wait is inside a <code>while</code> loop. A thread can wake up without a signal, or another worker can take the job first, so the condition is checked again after waking.</p>
 
-  <h2>One line, step by step</h2>
-  <p><code>worker repeat 3; msleep 10; increment 2; increment 2</code></p>
-  <div class="steps">
-    <div class="step"><b>1. Read</b>Dispatcher stamps the time and parses the line.</div>
-    <div class="step"><b>2. Queue</b>Job goes to the end of the queue. <i>pending</i> +1.</div>
-    <div class="step"><b>3. Take</b>A sleeping worker wakes up and takes it.</div>
-    <div class="step"><b>4. Run</b>Everything after <code>repeat</code> runs 3 times. Each increment locks that counter's file.</div>
-    <div class="step"><b>5. Finish</b>Log END, add turnaround to stats, <i>pending</i> -1.</div>
-  </div>
-  <p class="note" style="margin-top:5px">Turnaround time = from step 1 until step 5, so time spent waiting in the queue counts.</p>
+<h1 class="pb">4. Problems we ran into</h1>
+<table>
+  <tr><th style="width:30%">Problem</th><th>What we did</th></tr>
+  <tr><td><code>dispatcher_wait</code> could return too early</td><td><code>pending</code> goes down when a job <b>finishes</b>, not when a worker takes it. If it went down at pop time, the dispatcher could wake up while jobs were still running.</td></tr>
+  <tr><td>4096 threads but only about 1024 open files allowed</td><td>Workers do not keep their log file open. For each line they open, write and close it (Figure 4). A semaphore allows only 64 open logs at a time, and workers still write in parallel.</td></tr>
+  <tr><td>A counter gets shorter (10 to 9)</td><td>After writing, the file is cut with <code>ftruncate</code>, so no old character stays at the end.</td></tr>
+  <tr><td>No jobs at all</td><td>All stats are 0, and nothing divides by zero.</td></tr>
+</table>
+<figure><img src="diagrams/log.png" alt="Log write" style="width:80%"><figcaption>Figure 4. Writing one log line</figcaption></figure>
 
-  <h2>The tricky parts</h2>
-  <table style="font-size:10.3pt">
-    <tr><th style="width:30%">Problem</th><th>What we did</th></tr>
-    <tr><td><code>dispatcher_wait</code> returning too early</td><td><i>pending</i> goes down when a job <b>finishes</b>, not when a worker takes it. Otherwise the dispatcher could wake up while jobs are still running.</td></tr>
-    <tr><td>Waking up for no reason</td><td>Every wait sits in a <code>while</code> loop, so the condition is checked again after waking.</td></tr>
-    <tr><td>4096 threads, 1024 open files allowed</td><td>Workers do not keep their log open. Each line is open, write, close, and a semaphore lets only 64 logs be open at once. Workers still write in parallel.</td></tr>
-    <tr><td>Counter gets shorter (10 &#8594; 9)</td><td>The file is cut with <code>ftruncate</code> after writing, so no leftover character stays.</td></tr>
-    <tr><td>No jobs at all</td><td>Stats are all 0 and nothing divides by zero.</td></tr>
-  </table>
+<h1>5. Files</h1>
+<table>
+  <tr><th style="width:22%">File</th><th>Job</th></tr>
+  <tr><td><code>main.c</code></td><td>Arguments, dispatcher loop, shutdown</td></tr>
+  <tr><td><code>parse.c</code></td><td>Turns a line into commands</td></tr>
+  <tr><td><code>queue.c</code></td><td>Job queue, <code>pending</code>, condition variables</td></tr>
+  <tr><td><code>worker.c</code></td><td>Worker threads and log writing</td></tr>
+  <tr><td><code>counters.c</code></td><td>Counter files and their mutexes</td></tr>
+  <tr><td><code>stats.c</code></td><td>Turnaround statistics and <code>stats.txt</code></td></tr>
+  <tr><td><code>util.c</code></td><td>Time and sleep helpers</td></tr>
+</table>
+<p>Tests are in <code>tests/</code>. <code>tests/run_all.sh</code> builds the program and runs all of them.</p>
 
-  <h2>Files</h2>
-  <p class="note"><span class="mono">main.c</span> dispatcher &nbsp;|&nbsp; <span class="mono">parse.c</span> line parsing &nbsp;|&nbsp; <span class="mono">queue.c</span> job queue &nbsp;|&nbsp; <span class="mono">worker.c</span> threads and logs &nbsp;|&nbsp; <span class="mono">counters.c</span> counter files &nbsp;|&nbsp; <span class="mono">stats.c</span> stats.txt &nbsp;|&nbsp; <span class="mono">util.c</span> time helpers. Tests: <span class="mono">tests/run_all.sh</span>.</p>
-
-  <div class="foot"><span>HW2 | Dispatcher / Worker</span><span>2 / 2</span></div>
-</div>
 </body></html>

@@ -1,0 +1,2 @@
+{ "theme": "neutral", "themeVariables": { "fontFamily": "Arial, Helvetica, sans-serif", "fontSize": "15px", "noteBkgColor": "#fff2cc", "noteTextColor": "#000000", "noteBorderColor": "#bf9000" }, "flowchart": { "curve": "linear", "htmlLabels": true }, "sequence": { "mirrorActors": false } }
+

@@ -1,0 +1,5 @@
+﻿flowchart LR
+    A["sem_wait<br/>(64 slots)"] --> B["fopen<br/>threadXX.txt, append"]
+    B --> C["write one line"]
+    C --> D["fclose"]
+    D --> E["sem_post"]
