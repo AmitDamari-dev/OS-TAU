@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Homework 3</title>
+<style>
+  @page { size: A4; margin: 25.4mm; }
+  body { margin: 0; color: #000; font-family: Calibri, Carlito, "Liberation Sans", sans-serif; font-size: 11pt; line-height: 1.15; }
+  h1 { font-weight: 400; font-size: 24pt; line-height: 1.05; margin: 6pt 0 8pt 0; }
+  h2 { font-weight: 400; font-size: 16pt; color: #2F5496; margin: 16pt 0 6pt 0; break-after: avoid; }
+  p { margin: 0 0 8pt 0; }
+  code { font-family: Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace; font-size: 9.5pt; }
+  figure { margin: 10pt 0; text-align: center; break-inside: avoid; }
+  figcaption { margin-top: 4pt; font-size: 9pt; color: #44546A; font-style: italic; }
+  svg text { font-family: Calibri, Carlito, "Liberation Sans", sans-serif; font-size: 13px; text-anchor: middle; }
+  table { width: 100%; border-collapse: collapse; margin: 0 0 8pt 0; }
+  tr { break-inside: avoid; }
+  th, td { border: 0.5pt solid #000; padding: 2pt 5.4pt; text-align: left; vertical-align: top; }
+</style>
+</head>
+<body>
+<p>Ben Kishner (ID1), Amit Damari (ID2)</p>
+<h1>Homework 3: Chat Client and Server over TCP</h1>
+
+<h2>1. Problem Statement</h2>
+<p>The assignment is a chat made of two programs. The server is run once as <code>hw3server port</code>, and any
+number of users connect to it with <code>hw3client addr port name</code>. A line typed in one client is sent to
+the server, and the server sends it to all the clients, including the one that wrote it. A line that starts with
+<code>@friend</code> is a whisper and is sent only to the client with that name. In both cases the server adds the
+name of the sender before the message. The server prints a line when a client connects and when it disconnects.
+A client that types <code>!exit</code> sends it like any other message, prints <code>client exiting</code> and
+ends.</p>
+<p>The main difficulty is that both programs have to wait for several things at the same time. The server waits
+for new connections and for messages from every client, and the client waits for the keyboard and for the server.
+Neither of them may get stuck on one source while another one has data.</p>
+
+<h2>2. General Structure and Protocol</h2>
+<p>Both programs use a single thread and the <code>poll</code> system call. <code>poll</code> receives a list of
+descriptors and puts the process to sleep until at least one of them has something to read, so no CPU is used
+while the chat is quiet. We preferred it over one thread per client because all the data belongs to one thread.
+There are no locks and no race conditions on the client list.</p>
+<figure>
+<svg width="560" height="190" viewBox="0 0 560 190">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs>
+  <g fill="#fff" stroke="#000">
+    <rect x="10" y="10" width="150" height="44"/><rect x="10" y="73" width="150" height="44"/><rect x="10" y="136" width="150" height="44"/>
+    <rect x="330" y="35" width="220" height="120"/>
+  </g>
+  <g stroke="#000" marker-start="url(#a)" marker-end="url(#a)">
+    <line x1="162" y1="32" x2="328" y2="70"/><line x1="162" y1="95" x2="328" y2="95"/><line x1="162" y1="158" x2="328" y2="120"/>
+  </g>
+  <text x="85" y="37">hw3client ben</text><text x="85" y="100">hw3client amit</text><text x="85" y="163">hw3client dana</text>
+  <text x="245" y="88">TCP</text>
+  <text x="440" y="66">hw3server</text><text x="440" y="92">listening socket</text><text x="440" y="112">one socket per client</text><text x="440" y="132">one poll loop</text>
+</svg>
+<figcaption>Figure 1: The server holds one connection to every client and passes the messages between them</figcaption>
+</figure>
+<p>The protocol is text. Every message in both directions is one line that ends with a newline character. The
+first line that a client sends after connecting is its name, and every line after it is a chat message.</p>
+<p>TCP delivers a stream of bytes and does not keep the borders between messages. One <code>read</code> can return
+half a line, or several lines together. For this reason every connection has its own buffer. Received bytes are
+added to the end of the buffer, and only complete lines are taken out of it. The buffer code is in
+<code>common.c</code> together with <code>send_all</code>, which calls <code>send</code> in a loop because
+<code>send</code> may accept only a part of the data. Both programs use this file. The server itself is in
+<code>hw3server.c</code> and the client is in <code>hw3client.c</code>.</p>
+
+<h2>3. Server</h2>
+<p>The server creates a socket, binds it to the port and listens. For every client it keeps the socket, the IP
+address, the name and the input buffer. In each round of the main loop it calls <code>poll</code> on the listening
+socket and on all the client sockets, reads once from every client that has data, accepts a new connection if
+there is one, and removes the clients that have left.</p>
+<p>When a connection is accepted the name is still unknown, so nothing is printed at this point. The line
+<code>client name connected from address</code> is printed when the name arrives. Until then the server continues
+to serve the others, so a client that connects and stays silent does not delay anybody, and it does not receive
+messages.</p>
+<p>A normal message is sent to every client that has a name. For a whisper, the server takes the name between the
+<code>@</code> and the first space and looks for it in the list. The friend receives the original message with the
+prefix, for example <code>ben: @amit hello</code>. The server has no special handling of <code>!exit</code>. It is
+a normal message that is followed by a disconnection.</p>
+<p>A disconnection is detected when <code>read</code> returns 0 or an error, or when sending to the client fails.
+The client is then only marked, and it is removed at the end of the round, so the list does not change while the
+server is going over it. Writing to a connection that was already closed normally kills the process with the
+<code>SIGPIPE</code> signal. We pass the <code>MSG_NOSIGNAL</code> flag to <code>send</code>, and then it returns
+an error and only that client is removed.</p>
+<p>Since there is one thread, a client that stops reading could block the server inside <code>send</code> once the
+socket buffers are full. To prevent this, every client socket has a send timeout of 2 seconds, and a client that
+does not accept data during this time is disconnected.</p>
+
+<h2>4. Client</h2>
+<p>The client connects, sends its name and enters a loop that calls <code>poll</code> on the socket and on the
+standard input. Data from the server is written to the screen as is. A line from the keyboard is sent to the
+server. Because the client never waits only for the keyboard, incoming messages are displayed also while the user
+is in the middle of typing a line.</p>
+<p>The keyboard is read with <code>read</code> and not with <code>fgets</code>. <code>fgets</code> may read several
+lines and keep some of them in its own buffer, where <code>poll</code> cannot see them, and those lines would wait
+until the next key press.</p>
+<p>After sending <code>!exit</code> the client does not close the socket immediately, because messages that are
+still on the way could be lost. It calls <code>shutdown</code> to announce that it will not send anything more,
+and continues to display messages until the server closes the connection. Then it prints
+<code>client exiting</code> and ends. Pressing Ctrl+D ends the client in the same way without sending
+<code>!exit</code>. If the server closes the connection first, the client prints an error and ends.</p>
+
+<h2>5. Cases Not Defined in the Assignment</h2>
+<table>
+<tr><th>Case</th><th>Our decision</th></tr>
+<tr><td>Whisper to a name that is not connected</td><td>Only the sender gets the line <code>server: no such client</code></td></tr>
+<tr><td>Name that is already in use</td><td>The new client gets an error line and is disconnected</td></tr>
+<tr><td>Name that is empty, has a space or is longer than 64 characters</td><td>Same as above. A name with a space could never receive a whisper</td></tr>
+<tr><td>Line longer than 4096 characters</td><td>It is split and sent as several messages</td></tr>
+<tr><td>More than 1000 clients</td><td>New connections wait until a client leaves</td></tr>
+</table>
+
+<h2>6. Compilation and Testing</h2>
+<p>Running <code>make</code> builds <code>hw3server</code> and <code>hw3client</code>, and <code>make clean</code>
+removes them with the object files. The code compiles without warnings with <code>-Wall -Wextra -Werror
+-pedantic</code>.</p>
+<p>We tested the programs on a Linux virtual machine with automatic tests that run the real server and connect
+several clients to it. They check normal messages, whispers, lines that arrive in parts or together, names that
+are rejected, <code>!exit</code>, a connection that is cut suddenly, a client that stops reading, and a message
+that arrives while the user is typing. One test sends 300000 lines through one client and checks that all of them
+come back.</p>
+</body>
+</html>
