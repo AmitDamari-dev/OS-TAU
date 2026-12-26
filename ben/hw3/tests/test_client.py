@@ -47,8 +47,21 @@ check(amit.new() == b"ben: news\n", "message is displayed in the middle of typin
 amit.type(b"line\nand another\n")
 check(dana.new() == b"ben: news\namit: half a line\namit: and another\n", "the typed line is sent whole")
 ben.new()
+amit.new()
 
-dana.type(b"!exit\nnot sent\n")
+private = b"@amit " + b"x" * 4090 + b"private tail"
+ben.type(private + b"\n")
+check(amit.new() == b"ben: " + private + b"\n" and not dana.new() and not ben.new(),
+      "a long whisper stays private")
+
+long_line = b"x" * 4096 + b"!exit"
+dana.type(long_line + b"\n")
+check(dana.p.poll() is None and dana.new() == b"dana: " + long_line + b"\n",
+      "a suffix is not an exit command")
+ben.new()
+amit.new()
+
+dana.type(b"!exit\r\nnot sent\n")
 check(dana.p.wait(3) == 0 and dana.new() == b"dana: !exit\nclient exiting\n", "!exit")
 check(ben.new() == b"dana: !exit\n", "!exit is sent to the others, nothing after it")
 
@@ -57,6 +70,11 @@ check(twin.p.wait(3) == 1 and twin.new().startswith(b"server: name already in us
 
 amit.p.stdin.close()
 check(amit.p.wait(3) == 0, "Ctrl+D")
+
+for bad_port, bad_name in ((str(int(PORT) + 65536), "wrap"), (PORT, "a\nb")):
+    result = subprocess.run([SRC + "hw3client", "127.0.0.1", bad_port, bad_name],
+                            input=b"", capture_output=True, timeout=3)
+    check(result.returncode == 1, "bad port or name is rejected")
 
 big = tempfile.TemporaryFile()
 big.write(b"".join(b"line %d\n" % i for i in range(300000)) + b"!exit\n")

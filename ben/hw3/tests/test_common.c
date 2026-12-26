@@ -18,7 +18,7 @@ static void check(int ok, const char *what)
 int main(void)
 {
     static char big[5000000], got[65536];
-    char line[MAX_LINE + 1];
+    char *line;
     struct line_buf lb;
     int sv[2];
     size_t total = 0;
@@ -29,29 +29,28 @@ int main(void)
 
     send_all(sv[0], "hel", 3);
     lb_fill(&lb, sv[1]);
-    check(lb_next_line(&lb, line) == 0, "half a line is not returned");
+    check((line = lb_next_line(&lb)) == 0, "half a line is not returned");
 
     send_all(sv[0], "lo\nsecond\n\nthi", 14);
     lb_fill(&lb, sv[1]);
-    check(lb_next_line(&lb, line) && !strcmp(line, "hello"), "line joined from two reads");
-    check(lb_next_line(&lb, line) && !strcmp(line, "second"), "second line from the same read");
-    check(lb_next_line(&lb, line) && !strcmp(line, ""), "empty line");
-    check(lb_next_line(&lb, line) == 0, "leftover half line is kept");
+    check((line = lb_next_line(&lb)) && !strcmp(line, "hello"), "line joined from two reads");
+    check((line = lb_next_line(&lb)) && !strcmp(line, "second"), "second line from the same read");
+    check((line = lb_next_line(&lb)) && !strcmp(line, ""), "empty line");
+    check((line = lb_next_line(&lb)) == 0, "leftover half line is kept");
 
-    lb_init(&lb);
+    lb_free(&lb);
     memset(big, 'x', sizeof(big));
-    big[MAX_LINE] = '\n';
-    send_all(sv[0], big, MAX_LINE + 1);
+    check(lb_next_line(&lb) == NULL, "empty buffer has no line");
+    send_all(sv[0], big, READ_SIZE);
     lb_fill(&lb, sv[1]);
-    check(lb_next_line(&lb, line) && strlen(line) == MAX_LINE && lb.len == 0, "line of exactly MAX_LINE");
-
-    big[MAX_LINE] = 'x';
-    send_all(sv[0], big, MAX_LINE + 1);
-    send_all(sv[0], "end\n", 4);
+    check(!lb_next_line(&lb), "full buffer waits for a newline");
+    send_all(sv[0], "xend\r\nnext\n", 11);
     lb_fill(&lb, sv[1]);
-    check(lb_next_line(&lb, line) && strlen(line) == MAX_LINE, "too long line is split");
-    lb_fill(&lb, sv[1]);
-    check(lb_next_line(&lb, line) && !strcmp(line, "xend"), "rest of the long line");
+    line = lb_next_line(&lb);
+    check(line && strlen(line) == READ_SIZE + 4 && !strcmp(line + READ_SIZE, "xend"),
+          "long line stays whole across reads");
+    check((line = lb_next_line(&lb)) && !strcmp(line, "next"), "next line stays separate");
+    lb_free(&lb);
 
     if (fork() == 0) {
         close(sv[1]);
