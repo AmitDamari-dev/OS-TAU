@@ -5,7 +5,7 @@
 <title>Homework 3</title>
 <style>
   @page { size: A4; margin: 25.4mm; }
-  body { margin: 0; color: #000; font-family: Calibri, Carlito, "Liberation Sans", sans-serif; font-size: 11pt; line-height: 1.15; }
+  body { margin: 0; color: #000; font-family: Calibri, Carlito, "Liberation Sans", sans-serif; font-size: 11.5pt; line-height: 1.19; }
   h1 { font-weight: 400; font-size: 24pt; line-height: 1.05; margin: 6pt 0 8pt 0; }
   h2 { font-weight: 400; font-size: 16pt; color: #2F5496; margin: 16pt 0 6pt 0; break-after: avoid; }
   p { margin: 0 0 8pt 0; }
@@ -16,6 +16,10 @@
   table { width: 100%; border-collapse: collapse; margin: 0 0 8pt 0; }
   tr { break-inside: avoid; }
   th, td { border: 0.5pt solid #000; padding: 2pt 5.4pt; text-align: left; vertical-align: top; }
+  svg .mono { font-family: Consolas, monospace; }
+  svg { max-width: 100%; height: auto; }
+  table { break-inside: avoid; }
+  @media print { figure { margin: 7pt 0; } }
 </style>
 </head>
 <body>
@@ -58,16 +62,37 @@ There are no locks and no race conditions on the client list.</p>
 <p>The protocol is text. Every message in both directions is one line that ends with a newline character. The
 first line that a client sends after connecting is its name, and every line after it is a chat message.</p>
 <p>TCP delivers a stream of bytes and does not keep the borders between messages. One <code>read</code> can return
-half a line, or several lines together. For this reason every connection has its own buffer. Received bytes are
-added to the end of the buffer, and only complete lines are taken out of it. The buffer code is in
-<code>common.c</code> together with <code>send_all</code>, which calls <code>send</code> in a loop because
-<code>send</code> may accept only a part of the data. Both programs use this file. The server itself is in
+half a line, or several lines together. The server keeps a buffer for each client. It takes out complete lines and saves the rest for the next read. The client uses the same code for keyboard input
+and prints what it gets from the server as it arrives. If a line is longer than one read, we grow the buffer until we find the newline.
+The buffer is defined in <code>common.h</code>. The code in <code>common.c</code> also keeps track of the bytes left to send when <code>send</code> accepts only part of a message. The server itself is in
 <code>hw3server.c</code> and the client is in <code>hw3client.c</code>.</p>
+
+<figure style="break-before: page">
+<svg width="600" height="128" viewBox="0 0 600 128" role="img" aria-label="The first read leaves @am in the buffer. The second completes the whisper to amit.">
+  <g fill="white" stroke="black">
+    <rect x="2" y="5" width="143" height="52"/><rect x="2" y="71" width="143" height="52"/>
+    <rect x="174" y="5" width="181" height="118"/><rect x="384" y="5" width="214" height="118"/>
+    <path d="M174 64H355"/>
+  </g>
+  <g stroke="black" marker-end="url(#a)">
+    <path d="M146 31H172"/><path d="M146 97H172"/>
+    <path d="M356 24H382"/><path d="M356 46H382"/><path d="M356 97H382"/>
+  </g>
+  <text x="74" y="25">First read</text><text x="74" y="45" class="mono">ben\nhi\n@am</text>
+  <text x="74" y="91">Second read</text><text x="74" y="111" class="mono">it hey\n</text>
+  <text x="265" y="26">The server keeps</text><text x="265" y="46" class="mono">@am</text>
+  <text x="265" y="88">The next bytes finish</text><text x="265" y="108" class="mono">@amit hey</text>
+  <text x="491" y="28">Set the name to <tspan class="mono">ben</tspan></text>
+  <text x="491" y="50">Send <tspan class="mono">hi</tspan> to everyone</text>
+  <text x="491" y="91">Send <tspan class="mono">@amit hey</tspan></text><text x="491" y="109">only to amit</text>
+</svg>
+<figcaption>Figure 2: The first read gives us two lines and part of a whisper. The next read finishes it</figcaption>
+</figure>
 
 <h2>3. Server</h2>
 <p>The server creates a socket, binds it to the port and listens. For every client it keeps the socket, the IP
 address, the name and the input buffer. In each round of the main loop it calls <code>poll</code> on the listening
-socket and on all the client sockets, reads once from every client that has data, accepts a new connection if
+socket and on all the client sockets, reads once from every client that has data and handles all complete lines in its buffer, accepts a new connection if
 there is one, and removes the clients that have left.</p>
 <p>When a connection is accepted the name is still unknown, so nothing is printed at this point. The line
 <code>client name connected from address</code> is printed when the name arrives. Until then the server continues
@@ -82,9 +107,7 @@ The client is then only marked, and it is removed at the end of the round, so th
 server is going over it. Writing to a connection that was already closed normally kills the process with the
 <code>SIGPIPE</code> signal. We pass the <code>MSG_NOSIGNAL</code> flag to <code>send</code>, and then it returns
 an error and only that client is removed.</p>
-<p>Since there is one thread, a client that stops reading could block the server inside <code>send</code> once the
-socket buffers are full. To prevent this, every client socket has a send timeout of 2 seconds, and a client that
-does not accept data during this time is disconnected.</p>
+<p>If Dana stops reading, Ben and Amit should still be able to chat. We keep the bytes we could not send to Dana and ask <code>poll</code> to tell us when we can send more. We disconnect her if we cannot send a single byte for 2 seconds or if her queue fills up.</p>
 
 <h2>4. Client</h2>
 <p>The client connects, sends its name and enters a loop that calls <code>poll</code> on the socket and on the
@@ -94,20 +117,40 @@ is in the middle of typing a line.</p>
 <p>The keyboard is read with <code>read</code> and not with <code>fgets</code>. <code>fgets</code> may read several
 lines and keep some of them in its own buffer, where <code>poll</code> cannot see them, and those lines would wait
 until the next key press.</p>
-<p>After sending <code>!exit</code> the client does not close the socket immediately, because messages that are
-still on the way could be lost. It calls <code>shutdown</code> to announce that it will not send anything more,
-and continues to display messages until the server closes the connection. Then it prints
-<code>client exiting</code> and ends. Pressing Ctrl+D ends the client in the same way without sending
-<code>!exit</code>. If the server closes the connection first, the client prints an error and ends.</p>
+<p style="break-before: page">After sending <code>!exit</code> the client does not close the socket immediately, because messages that are
+still on the way could be lost. It calls <code>shutdown</code> with <code>SHUT_WR</code> to announce that it will not send anything more,
+and keeps displaying messages until the server closes the connection. If the server still has not closed after 3 seconds, the client reports a timeout and exits with an error. Otherwise it prints
+<code>client exiting</code> and ends. At the start of a line, Ctrl+D does the same thing without sending
+<code>!exit</code>. If the last line has no newline, we add one before sending it. If the server closes the connection first, the client prints an error and ends.</p>
 
-<h2 style="break-before: page">5. Cases Not Defined in the Assignment</h2>
+<figure>
+<svg width="500" height="200" viewBox="0 0 500 200" role="img" aria-label="Ben stops sending but can still read his own exit message before the server closes the connection.">
+  <g stroke="black" fill="white">
+    <rect x="2" y="2" width="140" height="28"/><rect x="358" y="2" width="140" height="28"/>
+    <path d="M72 30V158M428 30V158" stroke-dasharray="4 4"/>
+  </g>
+  <text x="72" y="21">hw3client (ben)</text><text x="428" y="21">hw3server</text>
+  <g stroke="black" marker-end="url(#a)">
+    <path d="M72 56H427"/><path d="M428 104H73"/><path d="M428 152H73"/>
+  </g>
+  <text x="250" y="49" class="mono">!exit\n</text>
+  <text x="250" y="74">Ben stops sending with <tspan class="mono">shutdown(SHUT_WR)</tspan></text>
+  <text x="250" y="97" class="mono">ben: !exit\n</text>
+  <text x="250" y="121">Everyone gets the message, including Ben</text>
+  <text x="250" y="145">The server reads 0 and closes the connection</text>
+  <text x="250" y="178">Ben&#8217;s client reads 0 and prints <tspan class="mono">client exiting</tspan></text>
+</svg>
+<figcaption>Figure 3: Ben can still receive his own <code>!exit</code> after he stops sending</figcaption>
+</figure>
+
+<h2>5. Cases Not Defined in the Assignment</h2>
 <table>
 <tr><th>Case</th><th>Our decision</th></tr>
 <tr><td>Whisper to a name that is not connected</td><td>Only the sender gets the line <code>server: no such client</code></td></tr>
 <tr><td>Name that is already in use</td><td>The new client gets an error line and is disconnected</td></tr>
-<tr><td>Name that is empty, has a space or is longer than 64 characters</td><td>Same as above. A name with a space could never receive a whisper</td></tr>
-<tr><td>Line longer than 4096 characters</td><td>It is split and sent as several messages</td></tr>
-<tr><td>More than 1000 clients</td><td>New connections wait until a client leaves</td></tr>
+<tr><td>Empty name, more than 64 bytes, a space, a control character or a colon</td><td>Both programs reject these names. We keep <code>server</code> for error messages</td></tr>
+<tr><td>Long lines</td><td>We keep each line together up to 16 MiB. Above that we close the connection, so the rest of a whisper cannot become a public message</td></tr>
+<tr><td>More than 1000 clients</td><td>At 1000 clients we stop asking <code>poll</code> for new connections until a client leaves</td></tr>
 </table>
 
 <h2>6. Compilation and Testing</h2>
