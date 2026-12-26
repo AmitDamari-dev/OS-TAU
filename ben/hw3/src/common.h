@@ -10,33 +10,34 @@
 #include <stddef.h>
 #include <sys/types.h>
 
-/* Longest line we handle in one piece, not counting the '\n'. */
-#define MAX_LINE 4096
+#define READ_SIZE 4096
+#define MAX_NAME 64
+#define LINE_LIMIT (16 * 1024 * 1024)
+#define INVALID_NAME "server: invalid name"
+#define DUPLICATE_NAME "server: name already in use"
 
-/* Bytes that were read from a descriptor but not yet handled as lines. */
 struct line_buf {
-    char   data[MAX_LINE + 1];
-    size_t len;                 /* number of valid bytes in data */
+    char *data;
+    size_t start, end, scanned, capacity;
 };
 
-/* Send exactly len bytes. Returns 0 on success, -1 on error. */
+struct queue {
+    char *data;
+    size_t start, len, cap;
+};
+
+int parse_port(const char *text);
+int valid_name(const char *name);
+long long now_ms(void);
+int enqueue(struct queue *q, const char *line);
+int flush_output(struct queue *q, int sock);
 int send_all(int sock, const char *data, size_t len);
 
-/* Make the buffer empty. */
 void lb_init(struct line_buf *lb);
-
-/*
- * Do one read() from fd into the free space of the buffer.
- * Returns the number of bytes read, 0 on end of file, -1 on error.
- * Call lb_next_line() until it returns 0 before calling this again.
- */
+void lb_free(struct line_buf *lb);
 ssize_t lb_fill(struct line_buf *lb, int fd);
 
-/*
- * Take the next complete line out of the buffer. It is copied to out
- * without the '\n' and with a terminating '\0'.
- * Returns 1 if a line was copied, 0 if there is no complete line yet.
- */
-int lb_next_line(struct line_buf *lb, char out[MAX_LINE + 1]);
+/* The returned line belongs to the buffer until the next fill. */
+char *lb_next_line(struct line_buf *lb);
 
 #endif
